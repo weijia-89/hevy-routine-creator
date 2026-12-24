@@ -1,6 +1,6 @@
-# Deloads and auto-regulated rest: real evidence or coach folklore?
+# Deloads and auto-regulated rest: what the evidence shows
 
-Load-bearing claim: planned deloads have no demonstrated adaptive benefit in resistance training (two RCTs show no hypertrophy advantage; one shows a strength cost for full-stop deloads), while auto-regulated effort targets have real but modest evidence of outcome equivalence with lower perceived effort, so the engine should default to no scheduled deloads plus user-initiated rest. [mixed, weak, confirmed]
+Load-bearing claim: planned deloads show no demonstrated adaptive benefit in the reviewed resistance-training RCTs (two RCTs show no hypertrophy advantage; one shows a strength cost for full-stop deloads), while auto-regulated effort targets have real but modest evidence of outcome equivalence with lower perceived effort; the engine decision-rule below therefore schedules no deloads and leaves rest user-initiated. [mixed, weak, confirmed]
 
 ROADMAP tag check: confirms the ROADMAP's [mixed] tag for this question (weak evidence both ways); no overturn.
 
@@ -39,14 +39,14 @@ Definitions (first use):
 - Hickmott et al. 2022, systematic review and meta-analysis, 15 studies: auto-regulated (RIR-based RPE or velocity-based) load prescription versus standardized percentage prescription showed no significant difference in 1RM strength (MD 2.07 kg, 95% CI -0.32 to 4.46, p = 0.09) or CSA hypertrophy. [T1-verified, read:body]
 - Helms et al. 2018, 8-week RCT in trained men, RPE-selected loads versus %1RM with matched sets and reps: both groups improved; between-group differences non-significant; magnitude-based inference leaned toward a small advantage for RPE-based loading on squat, bench, and total. [T2-verified, read:body]
 - Mann et al. 2010, 6 weeks in 23 Division I football players: auto-regulatory progressive resistance exercise beat linear periodization on bench 1RM (p = 0.02), squat 1RM (p = 0.05), and 225-lb repetitions (p = 0.02). Major caveat: groups were trained in two consecutive years, not concurrently randomized, and volume was not matched. [T2-verified, read:body; contested: design cannot exclude cohort effects]
-- Varying RIR targets (RIR 4 down to 1 over 10 weeks) versus constant RIR 1 in trained lifters (Martikainen et al. 2025): no statistical difference in strength or size gains, but lower session RPE in the varied-RIR group. [T2-cited, read:abstract; the effort effect is single-source] (MARTIKAINEN2025)
+- Varying RIR targets (RIR 4 down to 1 over 10 weeks) versus constant RIR 1 in trained lifters (Martikainen et al. 2025): no statistical difference in strength or size gains, but lower session RPE in the varied-RIR group. [T2-verified, read:abstract; the effort effect is single-source] (MARTIKAINEN2025)
 - Verdict: auto-regulated effort targets perform at least as well as fixed prescription, with lower perceived effort where it was measured (single RCT, Martikainen 2025, read:abstract; Hickmott and Helms report outcome equivalence, not an effort difference). The gain is individualization and fatigue control, not bigger adaptations. [mixed]
 
 ### 4. Reactive deload triggers (performance drop, fatigue) have no direct resistance-training evidence
 
 - The ROADMAP's Phase 2 trigger list (performance drop across two sessions, missed-week recovery, user-reported fatigue) has no controlled test in resistance training. No retrieved study randomized lifters to reactive-deload versus keep-going after a performance drop. [unknown]
 - Closest evidence is cross-domain and direction-only: Aubry et al. 2014, 33 trained triathletes (endurance): athletes who dropped performance while reporting high fatigue (functional overreaching) had smaller taper supercompensation and 7/10 reported upper-respiratory infections, versus 2/12 acute-fatigue athletes who maintained performance under the same load and rebounded normally. Reading: performance drop plus high fatigue is the bad signal; performance drop without fatigue often resolves without intervention. [T1-verified, read:body; cross-domain, endurance-only]
-- Bell et al. 2025 narrative review confirms reactive deloading is coach practice guided by objective plus subjective measures, and states explicitly that no study has objectively defined deloading outcomes. [T3-cited, read:body]
+- Bell et al. 2025 narrative review confirms reactive deloading is coach practice guided by objective plus subjective measures, and states explicitly that no study has objectively defined deloading outcomes. [T3-verified, read:body]
 
 ## Contested block: do scheduled deloads help at all?
 

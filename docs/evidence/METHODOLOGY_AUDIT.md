@@ -25,9 +25,9 @@ Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, PELLAND
 ### IVERSEN2024 — brief 01
 - What it tests: 10-week RCT, supersets vs traditional in whole-body multi-joint training; pull-strength outcome.
 - Sample scope: small RCT (n=26 per registry description of the chronic subset; abstract-level read).
-- Methodology transparency: abstract-only read. Brief 01 quoted 5.2 kg and 4.8 kg magnitudes from read:abstract — gate-letter violation (see ADVERSARIAL_REVIEW F5). **[folded back 2026-12-24]:** body remains paywalled (no accessible full text found); brief 01's IVERSEN2024 bullets retagged [T2-cited, read:abstract; direction-only, single study] with the time-saving corroboration (BURKE2025, IVERSEN2021) noted and the pull-strength deficit marked single-source.
+- Methodology transparency: abstract-only read. Brief 01 quoted 5.2 kg and 4.8 kg magnitudes from read:abstract — gate-letter violation (see ADVERSARIAL_REVIEW F5). **[folded back 2026-12-24]:** body remains paywalled (no accessible full text found); brief 01's IVERSEN2024 bullets retagged [T2-verified, read:abstract; direction-only, single study — class letter corrected from T2-cited in the 2026-12-24 audit] with the time-saving corroboration (BURKE2025, IVERSEN2021) noted and the pull-strength deficit marked single-source.
 - Independence/COI: not verified.
-- Verdict: sole direct RCT behind the "strength blocks: straight sets, always" rule. Single small trial; the rule is conservative, but the brief should mark it single-study.
+- Verdict: sole direct RCT behind the "strength blocks: straight sets, always" rule. Single small trial; the rule is conservative, but the brief should mark it single-study. **[audit 2026-12-24]:** the abstract was read directly, so the retag below is [T2-verified, read:abstract; direction-only] (the `T*-cited` class is reserved for sources quoted only through another row's body).
 
 ### BURKE2025 — brief 01
 - What it tests: 8-week RCT, superset vs traditional, 43 resistance-trained participants (34 men, 9 women), 36% session-time saving, Bayesian equivalence framing.
@@ -62,14 +62,14 @@ Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, PELLAND
 - Independence/COI: not verified.
 - Verdict: real and correctly quoted (β = -0.019 [-0.035, -0.004] verified verbatim), but the brief must carry the exploratory/non-preregistered caveat; it weakens the "authors suggest 0-5 RIR" recommendation more than brief 03 lets on.
 
-### REFALO2022 / GRGIC2022a / VIEIRA2024 / CARROLL2019 — brief 03
-- All read:body per registry, all real, all consistent with brief 03's quotes. REFALO2022 and GRGIC2022a are preregistered SR/MAs (high transparency). VIEIRA2024 is a within-participant unilateral RCT (strong internal validity, quadriceps-only external validity). CARROLL2019 is a 10-week trained-men trial (PMC open access).
+### REFALO2022 / GRGIC2022a / REFALO2024 / CARROLL2019 — brief 03
+- All read:body per registry, all real, all consistent with brief 03's quotes. REFALO2022 and GRGIC2022a are preregistered SR/MAs (high transparency). REFALO2024 is a within-participant unilateral RCT (strong internal validity, quadriceps-only external validity); **[audit 2026-12-24]:** its authors corrected from "Vieira, Refalo" to "Refalo MC, Helms ER, Robinson ZP, Hamilton DL, Fyfe JJ" (see REFERENCES.md Discrepancies #4); canonical ID renamed VIEIRA2024 → REFALO2024. CARROLL2019 is a 10-week trained-men trial (PMC open access).
 - COI: not verified for any.
 - Verdict: sound. No changes beyond tag grammar.
 
 ### VIEIRA2021 / MORANNAVARRO2017 — brief 03
 - Fatigue-cost evidence. Both abstract-depth (Vieira full text paywalled). The 24-48 h recovery claim in brief 03's engine rule (48 h spacing) traces to Morán-Navarro's abstract, which does contain "slows down recovery up to 24-48h post-exercise" (verified via brief's verbatim snippet and the Springer record).
-- Verdict: engine rule built on one RCT + one meta's abstracts. Mark the 48 h constant as provisional in the engine, sourced to a single trial. **[folded back 2026-12-24]:** done — brief 03's 48 h spacing rule now carries "provisional, sourced to a single RCT with review-level corroboration"; Vieira 2021 and Moran-Navarro bullets retagged [T2-cited, read:abstract; direction-only] with the PELLAND2024 body-depth corroboration noted.
+- Verdict: engine rule built on one RCT + one meta's abstracts. Mark the 48 h constant as provisional in the engine, sourced to a single trial. **[folded back 2026-12-24]:** done — brief 03's 48 h spacing rule now carries "provisional, sourced to a single RCT with review-level corroboration"; Vieira 2021 and Moran-Navarro bullets retagged [T2-verified, read:abstract; direction-only — class letter corrected from T2-cited in the 2026-12-24 audit] with the PELLAND2024 body-depth corroboration noted.
 
 ### COLEMAN2024 / PANCAR2026 / HALONEN2024 — brief 05 (deload rule backbone)
 - COLEMAN2024: PeerJ, open access, read:body. Bayesian RCT, n=39, 9 weeks, <= 90 sets/week scope limit quoted by the authors themselves.
@@ -89,7 +89,7 @@ Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, PELLAND
 - Verdict: self-monitoring evidence is broad-behavior, self-reported outcomes; brief 06 says so. Sound.
 
 ### MILKMAN2021 — brief 06 (planning+reminders rule, megastudy)
-- What it tests: 61,293 members of a commercial gym chain (24 Hour Fitness partnership), 52 treatment conditions vs placebo over 4 weeks.
+- What it tests: 61,293 members of a commercial gym chain (24 Hour Fitness partnership), 53 treatment conditions plus a placebo control over 4 weeks. **[audit 2026-12-24]:** the treatment-condition count was corrected from "52" to "53" (54 conditions total including placebo; consistent with the paper's "45% of interventions" carry-over figure = 24 of 53).
 - Methodology transparency: high (Nature, preregistered megastudy design).
 - Independence/COI: industry partnership with the gym chain is intrinsic to the design; incentive conditions were funded by the researchers. Not a defect, but the commercial setting limits transferability to an app context — brief 06 partially acknowledges this via the relative-percent framing.
 - Verdict: real, correctly quoted (+0.14 visits/week, +9% relative, all 24 significant conditions include the package). The strongest gym-specific evidence in the run. **[folded back 2026-12-24, loop 2]:** brief 06's Position B and engine rule 2 no longer imply the megastudy isolated components — all 53 intervention conditions ran the full planning+reminders+microincentives package (no alone-arms), so the package is the tested unit and component attribution is untested.

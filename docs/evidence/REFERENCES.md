@@ -43,7 +43,7 @@ Citing-brief codes: `01` = 01-supersets-vs-straight-sets.md, `02` = 02-weekly-se
 | ROBINSON2024 | T1 | Robinson, Pelland, Remmert, Refalo, Jukic, Steele, Zourdos 2024. Exploring the Dose-Response Relationship Between Estimated Resistance Training Proximity to Failure, Strength Gain, and Muscle Hypertrophy: A Series of Meta-Regressions. Sports Medicine 54:2209-2231 | https://doi.org/10.1007/s40279-024-02069-2 | 2026-12-24 | read:body (Springer full text + Abertay accepted-manuscript PDF + PubMed) | 03 |
 | REFALO2022 | T1 | Refalo, Helms, Trexler, Hamilton, Fyfe 2022. Influence of Resistance Training Proximity-to-Failure on Skeletal Muscle Hypertrophy: A Systematic Review with Meta-analysis. Sports Medicine 53(3):649-665 | https://doi.org/10.1007/s40279-022-01784-y (PMCID PMC9935748) | 2026-12-24 | read:body (PMC full text + PubMed) | 03 |
 | GRGIC2022a | T1 | Grgic, Schoenfeld, Skrepnik, Rinaldi, ... 2022. Effects of resistance training performed to repetition failure or non-failure on muscular strength and hypertrophy: A systematic review and meta-analysis. J Sport Health Sci | https://pmc.ncbi.nlm.nih.gov/articles/PMC9068575/ | 2026-12-24 | read:body (PMC full text) | 03 |
-| VIEIRA2024 | T1 | Vieira, Refalo, ... 2024. Similar muscle hypertrophy following eight weeks of resistance training to momentary muscular failure or with repetitions-in-reserve in resistance-trained individuals. J Sports Sciences | https://doi.org/10.1080/02640414.2024.2321021 | 2026-12-24 | read:body (Taylor & Francis full text) | 03 |
+| REFALO2024 | T1 | Refalo MC, Helms ER, Robinson ZP, Hamilton DL, Fyfe JJ 2024. Similar muscle hypertrophy following eight weeks of resistance training to momentary muscular failure or with repetitions-in-reserve in resistance-trained individuals. J Sports Sciences | https://doi.org/10.1080/02640414.2024.2321021 | 2026-12-24 | read:body (Taylor & Francis full text; authors corrected from "Vieira, Refalo" to "Refalo, Helms, Robinson, Hamilton, Fyfe" in the 2026-12-24 audit — see Discrepancies #4) | 03 |
 | VIEIRA2021 | T2 | Vieira, Whitehead, ... 2021. Effects of Resistance Training to Muscle Failure on Acute Fatigue: A Systematic Review and Meta-Analysis. Sports Medicine | https://pubmed.ncbi.nlm.nih.gov/34881412/ | 2026-12-24 | read:abstract + institutional-repository copy (full text paywalled) | 03 |
 | MORANNAVARRO2017 | T2 | Morán-Navarro et al. 2017. Time course of recovery following resistance training leading or not to failure. Eur J Appl Physiol | https://doi.org/10.1007/s00421-017-3725-7 | 2026-12-24 | read:abstract | 03 |
 | CARROLL2019 | T1 | Carroll, Bazyler, Bernards, Taber, Stuart, DeWeese, Sato, Stone 2019. Skeletal Muscle Fiber Adaptations Following Resistance Training Using Repetition Maximums or Relative Intensity. Sports 7(7):169 | https://doi.org/10.3390/sports7070169 (PMCID PMC6680702) | 2026-12-24 | read:body (PMC full text) | 03 |
@@ -139,7 +139,7 @@ Every lane-local citation ID appearing in a brief's proposed rows, and its canon
 | R1 | ROBINSON2024 |
 | R2 | REFALO2022 |
 | R3 | GRGIC2022a |
-| R4 | VIEIRA2024 |
+| R4 | REFALO2024 |
 | R5 | VIEIRA2021 |
 | R6 | MORANNAVARRO2017 |
 | R7 | CARROLL2019 |
@@ -224,6 +224,7 @@ Cross-lane conflicts on the same paper, resolved per the lower-tier / shallower-
 1. **IVERSEN2021** — tier conflict. Brief 01 proposed T1 (read:body); brief 07 proposed T3 (read:body). Kept **T3** (lower tier); read-depth identical (read:body).
 2. **SCHOENFELD2017** — read-depth conflict. Brief 02 reported read:body (full PDF via ageingmuscle.be); brief 07 reported read:abstract (+ umbrella-review corroboration). Tier agrees (T1). **RESOLVED 2026-12-24:** the fixer re-read the full-text PDF (ageingmuscle.be / paulogentil mirrors); the body confirms the Table 2 category means and the ">12 sets paucity" statement, so the canonical row is upgraded to read:body.
 3. **PELLAND2025** — read-depth conflict. Brief 02 reported read:body of the SportRxiv preprint with journal abstract only and explicitly "journal body not read"; brief 04 reported read:body (fulltext PMID 41343037). Tier agrees (T1). **RESOLVED 2026-12-24:** the fixer read the published journal body (Sports Med 56:481-505, open access) and re-verified brief 02's verbatim quotes against the journal wording; all match. Canonical row upgraded to read:body (journal).
+4. **REFALO2024 (formerly VIEIRA2024)** — author-attribution error, found in the 2026-12-24 audit. Brief 03 and the registry row attributed the J Sports Sciences RCT (DOI 10.1080/02640414.2024.2321021) to "Vieira, Refalo, et al."; the paper is by **Refalo MC, Helms ER, Robinson ZP, Hamilton DL, Fyfe JJ 2024** (verified against two independent literature compendia quoting the citation; the Vieira, Whitehead et al. 2021 Sports Medicine fatigue meta is the separate VIEIRA2021 row). Row renamed REFALO2024 per the FIRSTAUTHORSURNAME+YEAR rule; brief 03 in-text attributions corrected. **RESOLVED 2026-12-24.**
 
 ## Shared-source dependency note
 
@@ -249,7 +250,7 @@ Citations appearing in briefs that do not resolve through the registry:
 **Body-cited sources with no proposed REFERENCES row and no lane-local ID:**
 
 3. Brief 02 — Robinson et al. 2019 (IJSPP), retracted — **RESOLVED 2026-12-24:** registry row ROBINSON2019 added under the retracted-source policy.
-4. Brief 03 — Helms/RPE-scale line of work ("Under-prediction of RIR by ~1 rep"), tagged [T3-cited], cited within VIEIRA2024 full text; no specific paper identified. **Policy note (fixer 2026-12-24):** stays row-less under the `T*-cited` class — it is cited only through VIEIRA2024's row, is not load-bearing alone, and must get its own row + read before any engine rule relies on it directly.
+4. Brief 03 — Helms/RPE-scale line of work ("Under-prediction of RIR by ~1 rep"), tagged [T3-cited], cited within REFALO2024 full text; no specific paper identified. **Policy note (fixer 2026-12-24):** stays row-less under the `T*-cited` class — it is cited only through REFALO2024's row, is not load-bearing alone, and must get its own row + read before any engine rule relies on it directly.
 5. Brief 05 — Ogasawara trials and Gentil trial (periodic-training breaks), tagged [T3-cited, read:body of citing review]; secondhand through HALONEN2024. **Policy note:** stays row-less under the `T*-cited` class for the same reason.
 6. Brief 06 — Silva 2010 (J Behav Med), companion autonomy-support RCT. **Policy note:** stays row-less, cited through SILVA2011's row.
 7. Brief 07 — Graves et al. (leg-extension maintenance trial), tagged [T3-cited, read:body of citing review], cited inside IVERSEN2021. **Policy note:** stays row-less, cited through IVERSEN2021's row.

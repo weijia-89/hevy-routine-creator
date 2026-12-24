@@ -81,10 +81,11 @@ missed session as a scheduling signal, never a character verdict.
 - Absolute-term reading: d=0.31 on a ~50 percent baseline activity outcome converts to
   roughly 10-12 percentage points of behavior uptake [inferred:SMD-to-proportion
   conversion]; the gym-specific trials below put concrete percentage points on it.
-- The gym evidence: in the megastudy below, planning, reminders, and microincentives (a
-  package that includes self-monitoring) added 0.14 visits/week (+9 percent relative) on
-  a 1.48 visits/week baseline. No standalone self-monitoring arm was tested, so the
-  attribution to self-monitoring alone in gym settings is [unknown].
+- The gym evidence: in the megastudy below, planning, reminders, and microincentives
+  added 0.14 visits/week (+9 percent relative) on a 1.48 visits/week baseline. No
+  standalone self-monitoring arm was tested, so the attribution to self-monitoring alone
+  in gym settings is [unknown]; how the package's components map onto self-monitoring
+  surfaces is also untested.
 
 ### 2. Implementation intentions
 
@@ -114,13 +115,13 @@ missed session as a scheduling signal, never a character verdict.
 - Meta-analysis of coach autonomy support (131 samples, N=38,844): autonomy support
   correlates with autonomous motivation rho=0.39, need satisfaction, and well-being; the
   review measured motivation and well-being, not session attendance. [T2-verified,
-  read:body of abstract]
+  read:abstract]
 - SDT systematic review (66 studies): intrinsic motivation is the best predictor of
   long-term exercise adherence; identified regulation predicts short-term adoption.
-  Mostly cross-sectional designs. [T1-verified, read:body]
+  Mostly cross-sectional designs. [T2-verified, read:body]
 - SDT mega-review (2023): autonomous motivation correlates with physical activity at
   r=0.27-0.38; controlled motivation correlates near zero or negative. [T2-verified,
-  read:body of retrieved preprint PDF, partial]
+  read:body (partial)]
 - The one large RCT with autonomy support as the manipulated variable: 1-year
   autonomy-supportive program vs generic health education in 239 sedentary women. At
   12 months: 300 vs 162 minutes/week of moderate-plus-vigorous exercise (+138 min/week,
@@ -159,7 +160,8 @@ missed session as a scheduling signal, never a character verdict.
 
 ## Supporting gym-specific trials
 
-- Megastudy (Nature, 2021): 61,293 gym members, 54 four-week digital programs. Placebo
+- Megastudy (Nature, 2021): 61,293 gym members, 53 four-week digital programs plus a
+  placebo arm (54 conditions). Placebo
   baseline 1.48 visits/week. Planning + reminders + microincentives: b=0.14 extra
   visits/week (+9 percent, P=0.006). All 24 significant treatments ranged from +0.14 to
   +0.40 visits/week (+9 to +27 percent). Top performer: a small bonus for returning to
@@ -206,8 +208,9 @@ missed session as a scheduling signal, never a character verdict.
 - If a meta-analysis of autonomy-supportive RCTs reports a causal session-attendance
   effect smaller than the planning/reminders effects in absolute terms, the Phase 3
   priority order inverts (reminders and planning first, autonomy copy last).
-- If a replication of the megastudy finds no significant condition among the 54 programs
-  (0 of 54), the
+- If a replication of the megastudy finds no significant condition among the 53 treatment
+  programs
+  (0 of 53), the
   planning/reminders package loses its evidence base and only self-monitoring plus
   schedule-fit presets remain.
 

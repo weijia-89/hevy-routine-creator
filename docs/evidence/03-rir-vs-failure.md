@@ -1,6 +1,6 @@
 # RIR vs training to failure: hypertrophy, strength, and fatigue cost
 
-**Load-bearing claim:** Stopping sets at 1-3 reps in reserve produces hypertrophy roughly equal to training to momentary failure (trivial pooled differences), equal strength gains, and meaningfully less acute fatigue and recovery cost, so the engine should default to 1-3 RIR and reserve true failure for occasional use. `[T1-verified, read:body]` This confirms the ROADMAP's `[consensus-leaning]` tag, with one contested sub-claim on hypertrophy in trained lifters (see Findings).
+**Load-bearing claim:** Stopping sets at 1-3 reps in reserve produces hypertrophy roughly equal to training to momentary failure (trivial pooled differences), equal strength gains, and meaningfully less acute fatigue and recovery cost; the engine decision-rule below defaults to 1-3 RIR and treats failure training as an occasional option rather than a routine requirement. `[T1-verified, read:body]` This confirms the ROADMAP's `[consensus-leaning]` tag, with one contested sub-claim on hypertrophy in trained lifters (see Findings).
 
 **Jargon:**
 
@@ -25,7 +25,7 @@
 ### 2. Hypertrophy: 1-3 RIR ≈ failure; the dose-response edge is small, graded, and contested in trained lifters
 
 - Refalo et al. 2022 systematic review/meta-analysis (15 hypertrophy studies): "no evidence to support that resistance training performed to momentary muscular failure is superior to non-failure resistance training for muscle hypertrophy" (momentary-failure subgroup ES = 0.12, 95% CI -0.13 to 0.37, p = 0.343); relationship is potentially non-linear. `[T1-verified, read:body]`
-- Vieira, Refalo, et al. 2024 RCT (8 weeks, unilateral within-participant, resistance-trained): quadriceps thickness +6.96% (failure) vs +6.98% (1-2 RIR), i.e. statistically indistinguishable; failure produced higher acute neuromuscular fatigue (repetition and lifting-velocity loss). `[T1-verified, read:body]`
+- Refalo, Helms, Robinson, Hamilton and Fyfe 2024 RCT (8 weeks, unilateral within-participant, resistance-trained): quadriceps thickness +6.96% (failure) vs +6.98% (1-2 RIR), i.e. statistically indistinguishable; failure produced higher acute neuromuscular fatigue (repetition and lifting-velocity loss). `[T1-verified, read:body]`
 - Grgic et al. 2022: overall hypertrophy ES = 0.22 (95% CI -0.11 to 0.55, non-significant), but the resistance-trained subgroup significantly favored failure (ES = 0.15, 95% CI 0.03-0.26). Small, but it is a real signal. `[T1-verified, read:body]`
 - Robinson et al. 2024: hypertrophy increased as sets terminated closer to failure (marginal slope β = -0.019, 95% CI -0.035 to -0.004); authors suggest 0-5 RIR for hypertrophy and ~3-5 RIR for strength, while cautioning model fit was modest and uncertainty intervals wide. Press release (Florida Atlantic University via ScienceDaily) confirms the 0-5 RIR hypertrophy / 3-5 RIR strength guidance. Design caveat: Robinson et al. 2024 state the analysis "was performed without a systematic search and was not preregistered"; the 0-5 RIR recommendation is an exploratory result, not a preregistered meta-analytic conclusion. [T1-verified, read:body]
 - Reading the two meta-analytic lines together: Robinson's continuous analysis shows a graded small benefit to going closer; Refalo's categorical analysis shows the benefit of literally reaching momentary failure over 1-3 RIR is trivial. These are compatible: get close (0-3 RIR), do not need to touch failure.
@@ -33,21 +33,21 @@
 **CONTESTED sub-claim: does failure add hypertrophy in trained lifters?**
 
 - Yes-side: Grgic 2022 trained-subgroup ES = 0.15 (CI excludes null); Robinson 2024 continuous negative slope.
-- No-side: Refalo 2022 finds no momentary-failure advantage overall (though only 1 of 5 momentary-failure studies used trained lifters); Vieira 2024 RCT in trained lifters shows identical growth at 1-2 RIR.
+- No-side: Refalo 2022 finds no momentary-failure advantage overall (though only 1 of 5 momentary-failure studies used trained lifters); the Refalo, Helms, Robinson, Hamilton and Fyfe 2024 RCT in trained lifters shows identical growth at 1-2 RIR.
 - Weighting: roughly 0.65 to the no-meaningful-edge side, 0.35 to the small trained-lifter edge. The Grgic trained-subgroup CI is narrow but the effect is below any decision-relevant threshold once the consistent fatigue cost is priced in; the Robinson slope is exploratory (non-systematic search, not preregistered).
-- Resolution for the engine: treat the trained-lifter failure edge as small (≈0.15 SD) and not reliably demonstrated at 1-3 RIR vs 0 RIR. Not worth the fatigue cost as a default; acceptable as an occasional tool.
+- Resolution for the engine: treat the trained-lifter failure edge as small (≈0.15 SD) and not reliably demonstrated at 1-3 RIR vs 0 RIR. The reviewed trials do not show a decision-relevant hypertrophy advantage for failure over 1-3 RIR once the fatigue cost is included; failure training remains available as an occasional tool.
 
 ### 3. Fatigue cost of failure is real and measurable even when volume is equated
 
-- Vieira et al. 2021 meta-analysis (12 crossover studies): failure vs non-failure produced greater decrement in biomechanical properties (SMD -0.96, 95% CI -1.43 to -0.49), larger metabolic response (lactate +4.48 mmol/L), more muscle damage (creatine kinase SMD 0.76), and much higher RPE (SMD 1.93); authors conclude failure "can extend the time needed for recovery." `[T2-cited, read:abstract; direction-only]` (full text paywalled; magnitudes are abstract-verbatim with no independent body-depth corroboration.)
-- Morán-Navarro et al. 2017 RCT: sets to failure (3x10 at 10RM) vs volume-equated non-failure (6x5 at same load); the failure protocol slowed recovery of jump height, lifting velocity, and biochemical markers by roughly 24-48 h. `[T2-cited, read:abstract; direction-only]` (body paywalled; the 24-48 h figure is abstract-verbatim and corroborated at body depth by PELLAND2024's recovery review, which restates it.)
+- Vieira et al. 2021 meta-analysis (12 crossover studies): failure vs non-failure produced greater decrement in biomechanical properties (SMD -0.96, 95% CI -1.43 to -0.49), larger metabolic response (lactate +4.48 mmol/L), more muscle damage (creatine kinase SMD 0.76), and much higher RPE (SMD 1.93); authors conclude failure "can extend the time needed for recovery." `[T2-verified, read:abstract; direction-only]` (full text paywalled; magnitudes are abstract-verbatim with no independent body-depth corroboration.)
+- Morán-Navarro et al. 2017 RCT: sets to failure (3x10 at 10RM) vs volume-equated non-failure (6x5 at same load); the failure protocol slowed recovery of jump height, lifting velocity, and biochemical markers by roughly 24-48 h. `[T2-verified, read:abstract; direction-only]` (body paywalled; the 24-48 h figure is abstract-verbatim and corroborated at body depth by PELLAND2024's recovery review, which restates it.)
 - Carroll et al. 2019 (10 weeks, trained men): non-failure percentage-based training produced greater fiber CSA, whole-muscle size, and contractile-protein gains than daily failure training at equal volume load; authors attribute the difference to better fatigue management. `[T1-verified, read:body]`
-- Recovery-focused review (2024): volume-equated comparisons still show failure lengthening recovery time courses. `[T3-cited]`
+- Recovery-focused review (2024): volume-equated comparisons still show failure lengthening recovery time courses. `[T3-verified, read:body]`
 - Note the asymmetry: the fatigue penalty is consistent across study designs; the hypertrophy upside of failure is not. That asymmetry is the core argument for a 1-3 RIR default.
 
 ### 4. Practical caveat: RIR self-estimates run about 1 rep low
 
-- Under-prediction of RIR by ~1 rep on average (Helms/RPE-scale line of work, cited within Vieira 2024 full text). Terminating at a prescribed 1-3 RIR therefore often lands closer to failure than intended, which partially self-corrects the hypertrophy gap. `[T3-cited]`
+- Under-prediction of RIR by ~1 rep on average (Helms/RPE-scale line of work, cited within Refalo 2024 full text). Terminating at a prescribed 1-3 RIR therefore often lands closer to failure than intended, which partially self-corrects the hypertrophy gap. `[T3-cited]`
 
 ## RETRIEVAL-ORDER log
 
@@ -64,9 +64,9 @@ Retrieval counts per load-bearing claim: strength-null (4 independent sources), 
 
 ## Engine decision-rule (default RIR target per goal)
 
-- **Hypertrophy blocks:** default 1-3 RIR on working sets. Do not schedule failure as a routine requirement; allow 0 RIR only as a deliberate, occasional (e.g., last set of an isolation movement) option the user opts into.
-- **Strength blocks:** default 2-4 RIR on main lifts with heavier loads; strength gains are insensitive to proximity to failure, so spend the fatigue budget on load, not grind.
-- **Endurance / general health:** 2-4 RIR; no evidence failure is needed and comfort/adherence favors stopping earlier.
+- **Hypertrophy blocks:** default 1-3 RIR on working sets. Failure is not scheduled as a routine requirement; 0 RIR remains available as a deliberate, occasional (e.g., last set of an isolation movement) option the user opts into.
+- **Strength blocks:** default 2-4 RIR on main lifts with heavier loads; strength gains are insensitive to proximity to failure in the reviewed analyses, so the engine directs the fatigue budget toward load rather than proximity to failure.
+- **Endurance / general health:** 2-4 RIR; the reviewed evidence does not show failure is required for these goals, and stopping earlier carries a lower fatigue cost.
 - **Fatigue budget rule:** because failure roughly doubles the recovery window (24-48 h extra in the volume-equated RCT line; provisional, sourced to a single RCT with review-level corroboration), the engine never programs failure on the same movement pattern within ~48 h, and treats consecutive failure sessions as a red flag in the progression audit.
 - **Self-report correction:** treat user-reported RIR as ~1 rep optimistic-low per the under-prediction finding; i.e., a user reporting 3 RIR is usually nearer 2. The engine should not push reported-RIR targets below 1.
 - **Phase 2 hook:** RIR-based effort targets with per-session adjustment map directly onto these defaults; the audit log should record when a user trains past the target RIR.
@@ -97,7 +97,7 @@ Per load-bearing claim, a specific evidence shape that would overturn it:
 | R1 | T1 | Robinson, Pelland, Remmert, Refalo, Jukic, Steele, Zourdos 2024. Exploring the Dose-Response Relationship Between Estimated Resistance Training Proximity to Failure, Strength Gain, and Muscle Hypertrophy: A Series of Meta-Regressions. Sports Medicine 54:2209-2231 | https://doi.org/10.1007/s40279-024-02069-2 | 2026-12-24 | read:body (Springer full text + Abertay accepted-manuscript PDF + PubMed) |
 | R2 | T1 | Refalo, Helms, Trexler, Hamilton, Fyfe 2022. Influence of Resistance Training Proximity-to-Failure on Skeletal Muscle Hypertrophy: A Systematic Review with Meta-analysis. Sports Medicine 53(3):649-665 | https://doi.org/10.1007/s40279-022-01784-y (PMCID PMC9935748) | 2026-12-24 | read:body (PMC full text + PubMed) |
 | R3 | T1 | Grgic, Schoenfeld, Skrepnik, Rinaldi, ... 2022. Effects of resistance training performed to repetition failure or non-failure on muscular strength and hypertrophy: A systematic review and meta-analysis. J Sport Health Sci (PMC9068575) | https://pmc.ncbi.nlm.nih.gov/articles/PMC9068575/ | 2026-12-24 | read:body (PMC full text) |
-| R4 | T1 | Vieira, Refalo, ... 2024. Similar muscle hypertrophy following eight weeks of resistance training to momentary muscular failure or with repetitions-in-reserve in resistance-trained individuals. J Sports Sciences | https://doi.org/10.1080/02640414.2024.2321021 | 2026-12-24 | read:body (Taylor & Francis full text) |
+| R4 | T1 | Refalo MC, Helms ER, Robinson ZP, Hamilton DL, Fyfe JJ 2024. Similar muscle hypertrophy following eight weeks of resistance training to momentary muscular failure or with repetitions-in-reserve in resistance-trained individuals. J Sports Sciences | https://doi.org/10.1080/02640414.2024.2321021 | 2026-12-24 | read:body (Taylor & Francis full text) |
 | R5 | T2 | Vieira, Whitehead, ... 2021. Effects of Resistance Training to Muscle Failure on Acute Fatigue: A Systematic Review and Meta-Analysis. Sports Medicine | https://pubmed.ncbi.nlm.nih.gov/34881412/ | 2026-12-24 | read:abstract + institutional-repository copy (full text paywalled; cited direction-only) |
 | R6 | T2 | Morán-Navarro et al. 2017. Time course of recovery following resistance training leading or not to failure. Eur J Appl Physiol | https://doi.org/10.1007/s00421-017-3725-7 | 2026-12-24 | read:abstract (cited direction-only; corroborated read:body via R8) |
 | R7 | T1 | Carroll, Bazyler, Bernards, Taber, Stuart, DeWeese, Sato, Stone 2019. Skeletal Muscle Fiber Adaptations Following Resistance Training Using Repetition Maximums or Relative Intensity. Sports 7(7):169 | https://doi.org/10.3390/sports7070169 (PMCID PMC6680702) | 2026-12-24 | read:body (PMC full text) |

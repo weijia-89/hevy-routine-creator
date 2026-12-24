@@ -76,7 +76,7 @@ Engine decision-rule (deterministic, in code order):
 1. Count fractional sets per muscle per week: direct sets 1.0, synergist sets 0.5. Count only hard sets (target RIR 3 or less).
 2. Floor: if goal is growth, each muscle gets at least 4 fractional weekly sets (Pelland minimum effective dose; RP MEV 6 to 10 total sets is directionally consistent). If goal is maintenance, use 2 to 6.
 3. Default target band: 10 to 20 fractional weekly sets per muscle for experienced users, 8 to 12 for novices. The engine targets the low end of the band and adds sets across a block.
-4. Soft cap 20, hard cap 30 fractional weekly sets by default. A user-flagged priority muscle may extend to 42. Above 42 the engine never programs volume (unclear or harmful zone, no data).
+4. Soft cap 20, hard cap 30 fractional weekly sets by default. A user-flagged priority muscle may extend to 42. Above 42 the engine does not program volume (zone with no supporting data in the reviewed corpus).
 5. Per-muscle overrides: OFF by default. Direct comparative evidence exists only for quads, biceps, and triceps, and the triceps signal is confounded by press-volume counting. Until a per-muscle subgroup meta-analysis ships, the engine applies one curve to all muscles and documents that choice.
 6. Progression and deload: start a block near the band floor, add 1 to 3 sets per week within the band, and drop to maintenance volume (2 to 6 fractional sets) on a deload. This mirrors the RP MAV progression but stays inside the evidence-backed band.
 7. If a user's real week forces fewer sets, the engine protects the floor first (rule 2) and treats anything between 10 and 20 as success, per Position A.

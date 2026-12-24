@@ -1,6 +1,6 @@
 # Supersets vs straight sets: time cost in volume load and hypertrophy
 
-Load-bearing claim: When training volume is matched and exercises are paired agonist-antagonist, supersets deliver hypertrophy and strength adaptations similar to straight sets in roughly 35 to 50 percent less session time, but they raise perceived exertion and internal load, they cut volume load when two exercises share one muscle, and heavy multi-joint pull strength may lag slightly. [mixed, T1-verified, read:body]
+Load-bearing claim: When training volume is matched and exercises are paired agonist-antagonist, supersets deliver hypertrophy and strength adaptations similar to straight sets in roughly one-third to one-half less session time (the only matched-volume trial anchor for the time saving is 36 percent, BURKE2025), but they raise perceived exertion and internal load, they cut volume load when two exercises share one muscle, and heavy multi-joint pull strength may lag slightly. [mixed, T1-verified, read:body]
 
 ROADMAP tag check: confirms the ROADMAP's [mixed] tag for this question; no overturn.
 
@@ -28,7 +28,7 @@ Jargon used below:
 
 - Supersets reduce session duration without compromising training volume or efficiency. Meta-analysis of 19 studies, 313 participants: training efficiency SMD = 1.74, p = 0.01. [T1-verified, read:body] (ZHANG2025)
 - 8-week RCT in 43 trained men and women: superset sessions took 36 percent less time, with similar hypertrophy, strength, and endurance outcomes. [T2-verified, read:abstract+partial body] (BURKE2025; tag aligned to the canonical registry row)
-- 10-week RCT of heavy multi-joint training: supersets "nearly halve session duration". [T2-cited, read:abstract; direction-only] (IVERSEN2024; body paywalled. Time saving corroborated at body depth by BURKE2025, 36 percent less time, and by IVERSEN2021 read:body.)
+- 10-week RCT of heavy multi-joint training: supersets "nearly halve session duration". [T2-verified, read:abstract; direction-only] (IVERSEN2024; abstract read directly, body paywalled. Time saving corroborated at body depth by BURKE2025, 36 percent less time, and by IVERSEN2021 read:body.)
 - Narrative review consensus: supersets "roughly halve training time compared to traditional training, while maintaining training volume". [T3-verified, read:body] (IVERSEN2021; tier matches the canonical row: narrative review, not a synthesis)
 
 ### Volume load and repetitions
@@ -43,14 +43,14 @@ Jargon used below:
 - Pooled chronic adaptation: hypertrophy SMD = -0.05 (95% CI -0.63 to 0.54), p = 0.87; maximal strength SMD = 0.10 (CI -0.40 to 0.60); strength endurance SMD = 0.07. No persistent deficit, but the CI permits a moderate deficit or gain. [T1-verified, read:body] (ZHANG2025)
 - The chronic pool is thin: of the 19 included studies, only 3 compared chronic effects (Fink n=23, Merrigan n=32 women, Iversen n=26), and only the Fink and Merrigan trials measured CSA directly with small samples. [T1-verified, read:body] (ZHANG2025)
 - 8-week RCT, 43 trained participants, six exercises full body: similar muscle-thickness gains across all assessed muscle groups, similar 1RM bench press gains (9.2% vs 10.4%), similar strength-endurance and body-composition outcomes. [T2-verified, read:abstract+partial body] (BURKE2025; the 9.2%/10.4% figures are verbatim in the body section read)
-- 10-week RCT, heavy multi-joint training: body-composition gains similar, but the traditional group improved pull-down strength 5.2 kg more than the superset group (p = 0.033) with a near-significant 4.8 kg seated-row advantage. Leg press and bench press gains were equal. [T2-cited, read:abstract; direction-only, single study] (IVERSEN2024; figures are abstract-verbatim, body paywalled; the pull-strength deficit has no independent body-depth corroboration.)
-- 8-week AA band superset trial, 23 athletes: biceps CSA up 12.9% (superset) vs 13.2% (traditional); triceps CSA up 4.8% vs 9.5%, no between-group test reached significance in either direction; 1RM bench press and maximal voluntary contraction improved in the traditional group only. Direction of travel favors straight sets for maximal strength at matched volume. [T2-cited, read:abstract; direction-only] (FINK2020; print issue Nov 2021, online 2020, full body not retrieved this run. The no-significant-difference result is corroborated at body depth by ZHANG2025, which includes this trial in its chronic pool; the directional point estimates remain single-source.)
+- 10-week RCT, heavy multi-joint training: body-composition gains similar, but the traditional group improved pull-down strength 5.2 kg more than the superset group (p = 0.033) with a near-significant 4.8 kg seated-row advantage. Leg press and bench press gains were equal. [T2-verified, read:abstract; direction-only, single study] (IVERSEN2024; figures are abstract-verbatim, body paywalled; the pull-strength deficit has no independent body-depth corroboration.)
+- 8-week AA band superset trial, 23 athletes: biceps CSA up 12.9% (superset) vs 13.2% (traditional); triceps CSA up 4.8% vs 9.5%, no between-group test reached significance in either direction; 1RM bench press and maximal voluntary contraction improved in the traditional group only. Direction of the point estimates favors straight sets for maximal strength at matched volume. [T2-verified, read:abstract; direction-only] (FINK2020; print issue Nov 2021, online 2020, full body not retrieved this run. The no-significant-difference result is corroborated at body depth by ZHANG2025, which includes this trial in its chronic pool; the directional point estimates remain single-source.)
 
 ### Costs of supersets
 
 - Higher perceived exertion: RPE SMD = 0.77 (95% PI -1.29 to 2.84), p = 0.02. Higher blood lactate during (SMD = 0.94) and after (SMD = 1.13) training; higher energy cost (SMD = 1.93). The meta-analysis warns of "higher internal loads, more severe muscle damage, and increased perceived exertion, potentially necessitating extended recovery times between sessions". [T1-verified, read:body] (ZHANG2025)
-- Same-muscle superset pairing compromises volume load, so it is the wrong default for hypertrophy blocks. [T1-verified, read:body] (ZHANG2025)
-- Heavy multi-joint superset work shows a small strength cost concentrated in pulls. [T2-cited, read:abstract; direction-only, single study] (IVERSEN2024; body paywalled, no independent corroboration.)
+- Same-muscle superset pairing is associated with lower volume load (SMD -1.08 in the meta-analysis), so the engine's default for hypertrophy blocks is straight sets. [T1-verified, read:body] (ZHANG2025)
+- Heavy multi-joint superset work shows a small strength cost concentrated in pulls. [T2-verified, read:abstract; direction-only, single study] (IVERSEN2024; body paywalled, no independent corroboration.)
 
 ## Contested block
 
@@ -72,9 +72,9 @@ Jargon used below:
 
 ### Engine decision-rule (per-goal superset default)
 
-- Hypertrophy blocks: straight sets are the default. The engine offers AA supersets when the user declares a tight session time budget, because matched-volume AA supersets show equal hypertrophy at 35 to 50 percent less time.
-- Strength blocks: straight sets for all heavy multi-joint primary lifts, always (single-RCT basis: IVERSEN2024). Supersets are permitted only for accessory or single-joint work.
-- Pairing rule in every block: pairs are agonist-antagonist (push with pull, or opposite leg patterns). The engine never generates same-muscle (similar-biomechanical) pairs; that pairing cut volume load SMD -1.08 in the meta-analysis.
+- Hypertrophy blocks: straight sets are the default. The engine offers AA supersets when the user declares a tight session time budget, because matched-volume AA supersets show equal hypertrophy at roughly one-third to one-half less time (matched-volume trial anchor: 36 percent, BURKE2025).
+- Strength blocks: straight sets for all heavy multi-joint primary lifts (single-RCT basis: IVERSEN2024). Supersets are permitted only for accessory or single-joint work.
+- Pairing rule in every block: pairs are agonist-antagonist (push with pull, or opposite leg patterns). Same-muscle (similar-biomechanical) pairs are excluded by the rule, because that pairing is associated with lower volume load (SMD -1.08) in the meta-analysis.
 - Fatigue accounting: superset blocks raise RPE and internal load, so the engine caps consecutive superset-heavy sessions per week rather than treating them as free time savings.
 - This rule is data, per ROADMAP architecture. It reverses if the falsifier below fires.
 
