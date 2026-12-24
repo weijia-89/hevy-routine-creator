@@ -1,96 +1,110 @@
 # hevy-routine-creator
 
-Create workout routines in [Hevy](https://hevy.com) from the command line via the official
-v1 REST API. Stdlib-only Python 3 — no pip installs, no dependencies.
+Create workout routines in Hevy from the command line. The script talks to
+the official Hevy v1 REST API. It uses only the Python 3 standard library,
+so there are no packages to install.
 
-Ships with an example 8-exercise home upper-body template (3 superset pairs + finisher,
-22 sets). Every part of it — title, notes, exercises, sets, supersets — is plain Python
-data at the top of the script, so you can edit it to build any routine you want.
+The repo includes an example routine: 8 exercises, 3 superset pairs,
+1 finisher, 22 sets. Every part of the routine is plain Python data at the
+top of `create_routine.py`. Edit that list to build any routine you want.
 
 ## Features
 
-- **Dry-run by default.** Nothing is sent to Hevy unless you pass `--apply`.
-- **Never overwrites.** Always creates a NEW routine via `POST /v1/routines`.
-- **Template auto-matching.** Resolves your exercise names against Hevy's exercise
-  template catalog (exact match first, then fuzzy), with manual `--override` escape hatch.
-- **Superset support.** Group exercises into superset pairs with per-exercise rest timers.
-- **Safety rails.** HTTPS-only with pinned API host, `pageSize=10` pagination cap,
-  exponential backoff on HTTP 429, one retry on 5xx, Hevy's 150-set cap enforced locally,
-  and API-key redaction in every error path.
+- Dry-run by default. Nothing reaches Hevy until you pass `--apply`.
+- Create-only. The script never updates or deletes an existing routine.
+- Template matching. Your exercise names map to Hevy template titles.
+  Exact match runs first. Fuzzy match runs second. `--override` maps a
+  name by hand.
+- Supersets. Exercises that share a `superset_id` run as one pair, with a
+  rest timer per set.
+- Safety rails. The script pins the API host over HTTPS. Requests follow
+  the `pageSize=10` page cap. HTTP 429 gets exponential backoff. HTTP 5xx
+  gets one retry. The script checks the 150-set limit before any request.
+  The script scrubs the API key from error text.
 
 ## Setup
 
-1. Get an API key from Hevy: **Settings → API** (requires a Pro plan).
-2. Load it into your shell without saving it to history:
+1. Get an API key in Hevy: go to Settings, then API. Hevy requires a Pro
+   plan.
+2. Load the key into your shell. The prompt hides the input, and the key
+   stays out of your shell history.
 
    bash:
+
    ```bash
    read -rsp 'Hevy API key: ' HEVY_API_KEY; echo; export HEVY_API_KEY
    ```
 
    zsh:
+
    ```zsh
    read -rs '?Hevy API key: ' HEVY_API_KEY; echo; export HEVY_API_KEY
    ```
 
-3. `unset HEVY_API_KEY` when you're done.
+3. Run `unset HEVY_API_KEY` when you finish.
 
 ## Usage
 
+Run the offline check first. Then preview. Then create.
+
 ```bash
-# Offline validation (no API key needed)
+# Offline validation. No API key needed.
 python3 create_routine.py self-test
 
-# Browse Hevy's exercise templates to find exact titles/IDs
+# Browse Hevy exercise templates to find exact titles and IDs
 python3 create_routine.py list-templates
 python3 create_routine.py list-templates wrist
 
-# Preview the resolved template matches + full JSON payload (no mutation)
+# Preview the template matches and the full JSON payload. Nothing is sent.
 python3 create_routine.py create
 
 # Create the routine in Hevy
 python3 create_routine.py create --apply
 ```
 
-### Options for `create`
+### Flags for `create`
 
 | Flag | Purpose |
 | --- | --- |
-| `--apply` | Actually POST the new routine (omit for dry-run) |
-| `--skip-missing` | Create anyway if some exercises had no template match |
-| `--override 'Label=TEMPLATE_ID'` | Manually map an exercise label to a template ID (repeatable) |
-| `--title '...'` | Routine title |
-| `--notes '...'` | Routine notes |
+| `--apply` | Send the routine to Hevy. Omit it for a dry run. |
+| `--skip-missing` | Create the routine even when some exercises have no template match. |
+| `--override 'Label=TEMPLATE_ID'` | Map one exercise label to one template ID. Repeat the flag for more. |
+| `--title '...'` | Routine title. |
+| `--notes '...'` | Routine notes. |
 
-If the dry run prints `NOT FOUND` for any exercise, run `list-templates <keyword>` to
-find the exact Hevy template, then pass it via `--override`.
+If the dry run prints `NOT FOUND` for an exercise, run `list-templates`
+with a keyword. Then map the exercise with `--override`.
 
 ## Security model
 
-- The API key is read strictly from `HEVY_API_KEY` in the environment. It is never
-  hardcoded, logged, or printed; error bodies are scrubbed before display.
-- Requests are HTTPS-only against the pinned `api.hevyapp.com` host — anything else is
-  rejected before a socket is opened.
-- 401/403 surface a clean error without echoing request headers.
-- The script only ever creates new routines; it never updates or deletes existing ones.
+- The key is read from `HEVY_API_KEY` in the environment. The script never
+  prints the key. It never writes the key to a file or a log.
+- The script sends requests over HTTPS to the pinned host
+  `api.hevyapp.com`. The script blocks any other host before it opens a
+  connection.
+- Errors from 401 and 403 do not echo request headers.
+- The script creates new routines only. It never updates or deletes
+  existing routines.
 
 ## Customizing the routine
 
-Edit the `EXERCISES` list in `create_routine.py`. Each entry defines:
+Edit the `EXERCISES` list in `create_routine.py`. Each entry sets:
 
-- `label` — your name for the exercise (used by `--override`)
-- `candidates` — ordered list of Hevy template titles to try
-- `superset_id` — group exercises sharing an ID into one superset (`None` = standalone)
-- `rest_seconds` — rest timer after each set
-- `notes` — coaching notes stored on the exercise in Hevy
-- `sets` — list of sets; use `rep_range: {start, end}` or `duration_seconds`
+| Key | Meaning |
+| --- | --- |
+| `label` | Your name for the exercise. Use it in `--override`. |
+| `candidates` | Hevy template titles to try, in order. |
+| `superset_id` | Exercises with the same ID run as one superset. `None` makes the exercise standalone. |
+| `rest_seconds` | Rest timer after each set. |
+| `notes` | Coaching notes stored on the exercise in Hevy. |
+| `sets` | List of sets. Use `rep_range: {start, end}` or `duration_seconds`. |
 
 ## Disclaimer
 
-This project is an educational example of working with the Hevy API. The included
-workout is not medical or training advice — consult a qualified professional before
-starting any exercise program.
+This repo is an educational example for the Hevy API. The example routine
+is not medical advice. It is not training advice. Talk to a qualified
+professional before you start an exercise program.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
