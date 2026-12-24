@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training program designer</title>
+<meta name="description" content="Design and edit training programs with the decision rules from the hevy-routine-creator evidence briefs.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <h1>Training program designer</h1>
+  <p class="lede">Design and edit training programs using the decision rules from
+  this repository&rsquo;s seven evidence briefs. The rules are fixed and cite their
+  sources; you make the choices. Everything runs in your browser and saves
+  locally.</p>
+</header>
+
+<main>
+
+  <section aria-labelledby="settings-heading">
+    <h2 id="settings-heading">Program settings</h2>
+    <form id="settings-form">
+      <fieldset>
+        <legend>Goal</legend>
+        <div class="choice-row">
+          <label><input type="radio" name="goal" value="hypertrophy" checked> Muscle growth</label>
+          <label><input type="radio" name="goal" value="strength"> Strength</label>
+          <label><input type="radio" name="goal" value="endurance"> Muscular endurance</label>
+          <label><input type="radio" name="goal" value="health"> General health</label>
+          <label><input type="radio" name="goal" value="maintain"> Maintain what is built</label>
+        </div>
+        <p class="field-hint">Maintenance uses the minimum-dose path from brief 07:
+        1&ndash;2 sessions and 1&ndash;2 hard sets per movement pattern per week, with
+        load and effort unchanged.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Sessions per week</legend>
+        <label for="set-sessions">Sessions</label>
+        <select id="set-sessions">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3" selected>3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+          <option value="6">6</option>
+        </select>
+        <p class="field-hint">Frequency is treated as scheduling only (brief 04): the
+        weekly set budget is spread across the sessions you have, and the spread
+        itself carries no growth claim.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Experience</legend>
+        <div class="choice-row">
+          <label><input type="radio" name="experience" value="novice"> Novice (productive band 8&ndash;12 sets per muscle)</label>
+          <label><input type="radio" name="experience" value="experienced" checked> Experienced (productive band 10&ndash;20 sets per muscle)</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Week type</legend>
+        <div class="choice-row">
+          <label><input type="radio" name="availability" value="normal" checked> Normal week</label>
+          <label><input type="radio" name="availability" value="reduced"> Reduced week</label>
+        </div>
+        <label class="check-label"><input type="checkbox" id="set-older"> Apply the higher reduced-week floor (2&ndash;3 sets per pattern; brief 07 offers this for adults 60 and over)</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Effort and priority</legend>
+        <label class="check-label"><input type="checkbox" id="set-failure"> Allow failure sets (0 RIR). Off by default; the evidence-based default is 1&ndash;3 RIR, with 2&ndash;4 RIR for strength and endurance goals (brief 03).</label>
+        <label for="set-priority">Priority muscle (its volume cap extends from 30 to 42 sets; brief 02)</label>
+        <select id="set-priority">
+          <option value="">None</option>
+        </select>
+        <p class="field-hint">RIR self-estimates run about one rep low on average, so a
+        reported 3 RIR often lands nearer 2 (Halperin 2021). The engine does not set
+        targets below 1 RIR.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Name</legend>
+        <label for="set-name">Program name</label>
+        <input type="text" id="set-name" value="My program" maxlength="80">
+      </fieldset>
+
+      <div class="btn-row">
+        <button type="button" id="generate-btn" class="btn btn-primary">Generate starter program</button>
+      </div>
+    </form>
+  </section>
+
+  <div id="program-area"></div>
+
+  <section id="notes-box" aria-live="polite"></section>
+
+  <section aria-labelledby="rest-heading">
+    <h2 id="rest-heading">Rest and missed weeks</h2>
+    <p>No scheduled deloads (brief 05): trials show no adaptive benefit from planned
+    deload weeks at tested volumes, and one shows a strength cost for full-stop
+    weeks. Rest stays user-initiated. A recovery week halves set counts and keeps
+    loads and effort; it never removes training entirely.</p>
+    <p>After 1&ndash;3 weeks off, resume the same routine and back the load off one
+    step for the first session back. Longer breaks call for a re-progression ramp,
+    not a rebuild.</p>
+    <div class="btn-row">
+      <button type="button" id="recovery-btn" class="btn">Apply recovery week (halve sets)</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="files-heading">
+    <h2 id="files-heading">Save, export, import</h2>
+    <p>The program saves to this browser&rsquo;s local storage automatically. Export
+    writes a JSON file in the <code>hevy-routine-program/1</code> format documented
+    at the top of <code>app/engine.js</code>; import reads the same format back.</p>
+    <div class="btn-row">
+      <button type="button" id="export-btn" class="btn">Export JSON</button>
+      <button type="button" id="import-btn" class="btn">Import JSON</button>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+      <span id="save-status" class="muted" role="status"></span>
+    </div>
+    <p id="import-msg" class="error-text" role="alert"></p>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>Not medical or training advice. The engine edits programs; it never assesses
+  injuries or symptoms, and red-flag symptoms belong with a qualified professional.
+  Decision rules: <code>docs/evidence/</code> in the
+  <a href="https://github.com/weijia-89/hevy-routine-creator">hevy-routine-creator</a>
+  repository, re-verified against primary sources at commit fd85845.</p>
+</footer>
+
+<script src="engine.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
