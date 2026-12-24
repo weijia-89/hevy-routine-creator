@@ -1,0 +1,489 @@
+'use strict';
+
+/* UI layer for the program designer. Rendering only; every training rule
+   lives in engine.js and traces to a brief in docs/evidence/. */
+
+(function () {
+  const LS_KEY = 'hevy-routine-designer:program';
+
+  const appEl = document.getElementById('program-area');
+  const settingsForm = document.getElementById('settings-form');
+
+  let program = null;
+
+  // --- tiny DOM builder (no innerHTML with untrusted text) -----------------
+  function h(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const k in attrs || {}) {
+      const v = attrs[k];
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') node.className = v;
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat()) {
+      if (c === null || c === undefined) continue;
+      node.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+    }
+    return node;
+  }
+
+  function field(labelText, control, hint) {
+    return h('div', { class: 'field' },
+      h('label', {}, labelText, control),
+      hint ? h('p', { class: 'field-hint' }, hint) : null);
+  }
+
+  // --- settings -------------------------------------------------------------
+  function readSettings() {
+    const goal = settingsForm.querySelector('input[name="goal"]:checked').value;
+    const sessionsPerWeek = parseInt(settingsForm.querySelector('#set-sessions').value, 10);
+    const experience = settingsForm.querySelector('input[name="experience"]:checked').value;
+    const availability = settingsForm.querySelector('input[name="availability"]:checked').value;
+    return {
+      name: settingsForm.querySelector('#set-name').value.trim() || 'My program',
+      goal,
+      sessionsPerWeek: isNaN(sessionsPerWeek) ? 3 : sessionsPerWeek,
+      experience,
+      availability,
+      olderFloor: settingsForm.querySelector('#set-older').checked,
+      failureOptIn: settingsForm.querySelector('#set-failure').checked,
+      priorityMuscle: settingsForm.querySelector('#set-priority').value
+    };
+  }
+
+  function syncSettingsForm() {
+    if (!program) return;
+    settingsForm.querySelector('#set-name').value = program.name;
+    settingsForm.querySelector(`input[name="goal"][value="${program.goal}"]`).checked = true;
+    settingsForm.querySelector('#set-sessions').value = String(program.sessions.length);
+    settingsForm.querySelector(`input[name="experience"][value="${program.experience}"]`).checked = true;
+    settingsForm.querySelector(`input[name="availability"][value="${program.availability}"]`).checked = true;
+    settingsForm.querySelector('#set-older').checked = !!program.olderFloor;
+    settingsForm.querySelector('#set-failure').checked = !!program.failureOptIn;
+    settingsForm.querySelector('#set-priority').value = program.priorityMuscle || '';
+  }
+
+  // --- state helpers ---------------------------------------------------------
+  function exerciseAt(si, ei) { return program.sessions[si].exercises[ei]; }
+
+  function clampInt(raw, lo, hi, fallback) {
+    const n = parseInt(raw, 10);
+    if (isNaN(n)) return fallback;
+    return Math.min(hi, Math.max(lo, n));
+  }
+
+  function applyPath(path, raw) {
+    const parts = path.split('.');
+    const kind = parts[0];
+    if (kind === 's') {
+      const session = program.sessions[+parts[1]];
+      const f = parts[2];
+      if (f === 'name') session.name = String(raw).slice(0, 80) || session.name;
+    } else if (kind === 'e') {
+      const ex = exerciseAt(+parts[1], +parts[2]);
+      const f = parts[3];
+      if (f === 'name') ex.name = String(raw).slice(0, 80) || ex.name;
+      else if (f === 'sets') ex.sets = clampInt(raw, 1, 10, ex.sets);
+      else if (f === 'repMin' || f === 'repMax') {
+        ex[f] = clampInt(raw, 1, 600, ex[f]);
+        if (ex.repMin > ex.repMax) { const t = ex.repMin; ex.repMin = ex.repMax; ex.repMax = t; }
+      }
+      else if (f === 'unit') ex.unit = raw === 'seconds' ? 'seconds' : 'reps';
+      else if (f === 'pattern') ex.pattern = raw;
+      else if (f === 'muscle') ex.muscle = raw;
+      else if (f === 'rir') {
+        let v = clampInt(raw, 0, 5, ex.rir);
+        if (v === 0 && !program.failureOptIn) v = 1;
+        ex.rir = v;
+      }
+      else if (f === 'pair') ex.pair = raw === '' ? null : raw;
+    }
+  }
+
+  function saveLocal() {
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(program));
+      const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      document.getElementById('save-status').textContent = 'Saved locally at ' + stamp;
+    } catch (e) {
+      document.getElementById('save-status').textContent = 'Local storage unavailable in this browser.';
+    }
+  }
+
+  function validateProgram(data) {
+    return data && data.format === 'hevy-routine-program/1' &&
+      Array.isArray(data.sessions) && data.sessions.length > 0 &&
+      data.sessions.every(s => s && Array.isArray(s.exercises));
+  }
+
+  // --- rendering --------------------------------------------------------------
+  function render() {
+    const active = document.activeElement;
+    const focusPath = active && active.getAttribute ? active.getAttribute('data-path') : null;
+    const selStart = active && typeof active.selectionStart === 'number' ? active.selectionStart : null;
+    const selEnd = active && typeof active.selectionEnd === 'number' ? active.selectionEnd : null;
+
+    appEl.textContent = '';
+    if (!program) {
+      appEl.appendChild(h('div', { class: 'empty-state' },
+        h('h2', {}, 'No program yet'),
+        h('p', {}, 'Choose a goal, a session count and the options above, then select ',
+          h('strong', {}, 'Generate starter program'),
+          '. The generator allocates weekly sets inside the productive band, sets the default effort, and spreads sets across sessions. Everything stays editable afterwards, and the notes list flags any edit that leaves the evidence-based range.')));
+      renderNotes([]);
+      return;
+    }
+
+    appEl.appendChild(renderProgramHeader());
+    appEl.appendChild(renderSessions());
+    appEl.appendChild(renderSummary());
+    appEl.appendChild(renderWhy());
+    renderNotes(ENGINE.audit(program));
+    saveLocal();
+
+    if (focusPath) {
+      const el = appEl.querySelector('[data-path="' + focusPath + '"]');
+      if (el) {
+        el.focus();
+        if (selStart !== null && typeof el.setSelectionRange === 'function') {
+          try { el.setSelectionRange(selStart, selEnd); } catch (e) { /* input types without selection */ }
+        }
+      }
+    }
+  }
+
+  function renderProgramHeader() {
+    const goalLabel = { hypertrophy: 'Hypertrophy', strength: 'Strength', endurance: 'Endurance', health: 'General health', maintain: 'Maintenance' }[program.goal] || program.goal;
+    return h('div', { class: 'program-head' },
+      h('h2', {}, program.name),
+      h('p', { class: 'muted' },
+        goalLabel + ' · ' + program.sessions.length + (program.sessions.length === 1 ? ' session' : ' sessions') + ' per week' +
+        (program.availability === 'reduced' ? ' · reduced week' : '')));
+  }
+
+  function renderSessions() {
+    const wrap = h('div', { class: 'sessions' });
+    program.sessions.forEach((session, si) => wrap.appendChild(renderSession(session, si)));
+    return wrap;
+  }
+
+  function renderSession(session, si) {
+    const totalSets = session.exercises.reduce((a, e) => a + e.sets, 0);
+    const minutes = ENGINE.estimateSessionMinutes(session);
+
+    const head = h('div', { class: 'session-head' },
+      h('h3', {}, h('input', {
+        type: 'text', value: session.name, 'data-path': `s.${si}.name`,
+        'aria-label': 'Session name', class: 'session-name'
+      })),
+      h('p', { class: 'session-meta muted' }, `≈ ${minutes} min · ${totalSets} sets (rough estimate)`),
+      h('div', { class: 'row-actions' },
+        moveBtn('up', `s.${si}`, 'Move session up'),
+        moveBtn('down', `s.${si}`, 'Move session down'),
+        h('button', {
+          type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-session', 'data-si': si
+        }, 'Remove session')));
+
+    const list = h('div', { class: 'ex-list' });
+    session.exercises.forEach((ex, ei) => list.appendChild(renderExercise(ex, si, ei)));
+    const pairLines = renderSupersetLines(session);
+    if (pairLines) list.appendChild(pairLines);
+    list.appendChild(renderAddForm(si));
+
+    return h('section', { class: 'session', 'aria-label': session.name }, head, list);
+  }
+
+  function moveBtn(dir, target, label) {
+    return h('button', {
+      type: 'button', class: 'btn btn-icon', 'data-action': `move-${dir}`,
+      'data-target': target, 'aria-label': label, title: label
+    }, dir === 'up' ? '↑' : '↓');
+  }
+
+  function renderExercise(ex, si, ei) {
+    const p = `e.${si}.${ei}`;
+    const rirOptions = [];
+    for (let v = 0; v <= 5; v++) {
+      const disabled = v === 0 && !program.failureOptIn;
+      rirOptions.push(h('option', { value: v, selected: ex.rir === v, disabled: disabled }, v === 0 ? '0 (failure)' : String(v)));
+    }
+    const pairOptions = [h('option', { value: '', selected: !ex.pair }, 'None')];
+    for (const id of ['A', 'B', 'C']) {
+      pairOptions.push(h('option', { value: id, selected: ex.pair === id }, `Group ${id}`));
+    }
+    const patternSel = h('select', { 'data-path': `${p}.pattern`, 'aria-label': 'Movement pattern' },
+      PATTERNS.map(pt => h('option', { value: pt, selected: ex.pattern === pt }, pt)));
+    const muscleSel = h('select', { 'data-path': `${p}.muscle`, 'aria-label': 'Primary muscle' },
+      MUSCLES.map(m => h('option', { value: m, selected: ex.muscle === m }, m)));
+
+    return h('div', { class: 'ex' },
+      h('div', { class: 'ex-top' },
+        h('input', { type: 'text', value: ex.name, 'data-path': `${p}.name`, 'aria-label': 'Exercise name', class: 'ex-name' }),
+        h('div', { class: 'row-actions' },
+          moveBtn('up', p, 'Move exercise up'),
+          moveBtn('down', p, 'Move exercise down'),
+          h('button', { type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-exercise', 'data-si': si, 'data-ei': ei }, 'Remove'))),
+      h('div', { class: 'ex-fields' },
+        field('Pattern', patternSel),
+        field('Muscle', muscleSel),
+        field('Sets', h('input', { type: 'number', min: 1, max: 10, value: ex.sets, 'data-path': `${p}.sets`, inputmode: 'numeric' })),
+        field('Reps from', h('input', { type: 'number', min: 1, max: 600, value: ex.repMin, 'data-path': `${p}.repMin`, inputmode: 'numeric' })),
+        field('Reps to', h('input', { type: 'number', min: 1, max: 600, value: ex.repMax, 'data-path': `${p}.repMax`, inputmode: 'numeric' })),
+        field('Unit', h('select', { 'data-path': `${p}.unit`, 'aria-label': 'Rep unit' },
+          h('option', { value: 'reps', selected: ex.unit !== 'seconds' }, 'reps'),
+          h('option', { value: 'seconds', selected: ex.unit === 'seconds' }, 'seconds'))),
+        field('Effort (RIR)', h('select', { 'data-path': `${p}.rir`, 'aria-label': 'Effort, reps in reserve' }, rirOptions)),
+        field('Superset', h('select', { 'data-path': `${p}.pair`, 'aria-label': 'Superset group' }, pairOptions))));
+  }
+
+  function renderSupersetLines(session) {
+    const groups = ENGINE.pairGroups(session);
+    const lines = [];
+    for (const id in groups) {
+      const idx = groups[id];
+      if (idx.length !== 2) continue;
+      const a = session.exercises[idx[0]];
+      const b = session.exercises[idx[1]];
+      if (a.pattern === b.pattern) continue;
+      const straight = (a.sets + b.sets) * (40 + 105);
+      const paired = (a.sets + b.sets) * 40 + Math.max(a.sets, b.sets) * 45;
+      const saved = Math.max(0, Math.round((straight - paired) / 60));
+      lines.push(h('p', { class: 'pair-note muted' },
+        `Superset ${id} (${a.pattern} + ${b.pattern}): the opposing muscle rests while the other works. Matched-volume trials show about 36% less session time with higher perceived exertion; this pair is roughly ${saved} min shorter than straight sets.`));
+    }
+    return lines.length ? h('div', { class: 'pair-lines' }, lines) : null;
+  }
+
+  function renderAddForm(si) {
+    const groups = {};
+    for (const pt of PATTERNS) groups[pt] = EXERCISE_LIBRARY.filter(e => e.pattern === pt);
+    const sel = h('select', { id: `lib-${si}` },
+      h('option', { value: '' }, 'Choose an exercise…'),
+      PATTERNS.map(pt => h('optgroup', { label: pt },
+        groups[pt].map(e => h('option', { value: e.id }, e.name)))),
+      h('option', { value: 'custom' }, 'Custom exercise…'));
+    const custom = h('div', { class: 'custom-ex', hidden: true },
+      field('Name', h('input', { type: 'text', id: `custom-name-${si}`, class: 'ex-name' })),
+      field('Pattern', h('select', { id: `custom-pattern-${si}` }, PATTERNS.map(pt => h('option', { value: pt }, pt)))),
+      field('Muscle', h('select', { id: `custom-muscle-${si}` }, MUSCLES.map(m => h('option', { value: m }, m)))),
+      field('Compound', h('input', { type: 'checkbox', id: `custom-compound-${si}` })));
+    const msg = h('p', { class: 'field-hint', role: 'status' }, '');
+    sel.addEventListener('change', () => { custom.hidden = sel.value !== 'custom'; });
+    const form = h('form', { class: 'add-ex-form' },
+      field('Exercise', sel),
+      custom,
+      h('button', { type: 'submit', class: 'btn' }, 'Add to session'),
+      msg);
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const v = sel.value;
+      if (!v) { msg.textContent = 'Choose an exercise first.'; return; }
+      let ex;
+      if (v === 'custom') {
+        const name = document.getElementById(`custom-name-${si}`).value.trim();
+        if (!name) { msg.textContent = 'Give the custom exercise a name.'; return; }
+        ex = {
+          name,
+          pattern: document.getElementById(`custom-pattern-${si}`).value,
+          muscle: document.getElementById(`custom-muscle-${si}`).value,
+          synergists: [],
+          compound: document.getElementById(`custom-compound-${si}`).checked,
+          sets: 3, unit: 'reps', pair: null
+        };
+        const reps = ENGINE.defaultReps(program.goal, ex.compound);
+        ex.repMin = reps[0]; ex.repMax = reps[1]; ex.rir = ENGINE.defaultRir(program.goal);
+      } else {
+        ex = ENGINE.fromLibrary(v, program.goal, { sets: 3 });
+      }
+      program.sessions[si].exercises.push(ex);
+      msg.textContent = '';
+      render();
+    });
+    return h('details', { class: 'add-ex' }, h('summary', {}, 'Add exercise'), form);
+  }
+
+  function renderSummary() {
+    const totals = ENGINE.weeklyMuscleTotals(program);
+    const band = ENGINE.bandFor(program);
+    const isGrowth = program.goal !== 'maintain' && program.availability !== 'reduced';
+    const cap = program.priorityMuscle ? ENGINE.PRIORITY_CAP : ENGINE.HARD_CAP;
+    const softCap = program.priorityMuscle ? ENGINE.PRIORITY_CAP : ENGINE.SOFT_CAP;
+    const bandLabel = isGrowth ? `productive band ${band[0]}-${band[1]}` : `maintenance range ${band[0]}-${band[1]}`;
+    const caption = isGrowth
+      ? 'Weekly hard sets per muscle, fractional counting'
+      : 'Weekly hard sets per muscle against the maintenance range';
+
+    const rows = MUSCLES.map(m => {
+      const v = Math.round(totals[m] * 10) / 10;
+      let status;
+      if (v === 0) status = 'not trained';
+      else if (v < band[0]) status = isGrowth && v < ENGINE.FLOOR_GROWTH ? 'below the growth floor of ' + ENGINE.FLOOR_GROWTH : 'below ' + bandLabel;
+      else if (v > cap) status = 'above the ' + cap + '-set data limit';
+      else if (v > softCap) status = 'above the soft cap of ' + softCap;
+      else status = 'inside ' + bandLabel;
+      return h('tr', {},
+        h('th', { scope: 'row' }, m),
+        h('td', { class: 'num' }, v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)),
+        h('td', { class: 'muted' }, status));
+    });
+
+    return h('section', { class: 'summary', 'aria-label': 'Weekly set summary' },
+      h('h2', {}, 'Weekly sets per muscle'),
+      h('table', {},
+        h('caption', {}, caption + '. A set gives its primary muscle 1 and each helper muscle 0.5; sets above 3 RIR do not count (brief 02).'),
+        h('thead', {}, h('tr', {},
+          h('th', { scope: 'col' }, 'Muscle'),
+          h('th', { scope: 'col' }, 'Sets/week'),
+          h('th', { scope: 'col' }, 'Status'))),
+        h('tbody', {}, rows)));
+  }
+
+  function renderWhy() {
+    return h('section', { class: 'why', 'aria-label': 'How this program follows the evidence' },
+      h('h2', {}, 'How this program follows the evidence'),
+      h('ul', {}, ENGINE.whyThisProgram(program).map(t => h('li', {}, t))));
+  }
+
+  function renderNotes(notes) {
+    const box = document.getElementById('notes-box');
+    box.textContent = '';
+    box.appendChild(h('h2', {}, 'Notes from the engine'));
+    if (!program) {
+      box.appendChild(h('p', { class: 'muted' }, 'Notes appear once a program exists.'));
+      return;
+    }
+    if (!notes.length) {
+      box.appendChild(h('p', { class: 'muted' }, 'No flags. Every check sits inside the range the briefs support.'));
+      return;
+    }
+    box.appendChild(h('ul', { class: 'notes-list' },
+      notes.map(n => h('li', { class: n.level === 'flag' ? 'note-flag' : 'note-info' }, n.text))));
+  }
+
+  // --- actions -------------------------------------------------------------
+  function moveSession(si, dir) {
+    const j = si + dir;
+    if (j < 0 || j >= program.sessions.length) return;
+    const s = program.sessions;
+    [s[si], s[j]] = [s[j], s[si]];
+    render();
+  }
+
+  function moveExercise(si, ei, dir) {
+    const list = program.sessions[si].exercises;
+    const j = ei + dir;
+    if (j < 0 || j >= list.length) return;
+    [list[ei], list[j]] = [list[j], list[ei]];
+    render();
+  }
+
+  function exportProgram() {
+    if (!program) return;
+    const blob = new Blob([JSON.stringify(program, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (program.name || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(a.href);
+  }
+
+  function importProgram(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const msg = document.getElementById('import-msg');
+      try {
+        const data = JSON.parse(reader.result);
+        if (!validateProgram(data)) throw new Error('wrong format');
+        program = data;
+        syncSettingsForm();
+        document.getElementById('import-msg').textContent = '';
+        render();
+      } catch (e) {
+        msg.textContent = 'That file is not a hevy-routine-program/1 JSON file. Import a file exported from this app.';
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // --- wiring ---------------------------------------------------------------
+  settingsForm.addEventListener('change', () => { /* settings read at generate time */ });
+  settingsForm.querySelector('#set-failure').addEventListener('change', () => {
+    if (program) {
+      program.failureOptIn = settingsForm.querySelector('#set-failure').checked;
+      render();
+    }
+  });
+
+  document.getElementById('generate-btn').addEventListener('click', () => {
+    const settings = readSettings();
+    if (program && !window.confirm('Generate a new program? The current program in the editor will be replaced. Export it first if you want to keep it.')) return;
+    program = ENGINE.generateProgram(settings);
+    syncSettingsForm();
+    render();
+  });
+
+  document.getElementById('recovery-btn').addEventListener('click', () => {
+    if (!program) return;
+    if (!window.confirm('Apply a recovery week? Set counts are halved (minimum one set per exercise); loads and effort stay unchanged. This reflects brief 05: rest is user-initiated, never scheduled by the engine.')) return;
+    program = ENGINE.applyRecoveryWeek(program);
+    syncSettingsForm();
+    render();
+  });
+
+  document.getElementById('export-btn').addEventListener('click', exportProgram);
+  document.getElementById('import-btn').addEventListener('click', () => document.getElementById('import-file').click());
+  document.getElementById('import-file').addEventListener('change', (ev) => {
+    if (ev.target.files && ev.target.files[0]) importProgram(ev.target.files[0]);
+    ev.target.value = '';
+  });
+
+  appEl.addEventListener('input', (ev) => {
+    const path = ev.target.getAttribute && ev.target.getAttribute('data-path');
+    if (!path || !program) return;
+    applyPath(path, ev.target.value);
+    render();
+  });
+
+  appEl.addEventListener('change', (ev) => {
+    const path = ev.target.getAttribute && ev.target.getAttribute('data-path');
+    if (!path || !program) return;
+    if (ev.target.type === 'checkbox') return;
+    applyPath(path, ev.target.value);
+    render();
+  });
+
+  appEl.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-action]');
+    if (!btn || !program) return;
+    const action = btn.getAttribute('data-action');
+    if (action === 'remove-session') {
+      if (program.sessions.length === 1) { window.confirm('A program needs at least one session. Generate a new program instead if you want to start over.'); return; }
+      if (window.confirm('Remove this session and its exercises?')) {
+        program.sessions.splice(+btn.getAttribute('data-si'), 1);
+        render();
+      }
+    } else if (action === 'remove-exercise') {
+      program.sessions[+btn.getAttribute('data-si')].exercises.splice(+btn.getAttribute('data-ei'), 1);
+      render();
+    } else if (action === 'move-up' || action === 'move-down') {
+      const dir = action === 'move-up' ? -1 : 1;
+      const target = btn.getAttribute('data-target');
+      const parts = target.split('.');
+      if (parts.length === 1) moveSession(+parts[0], dir);
+      else moveExercise(+parts[0], +parts[1], dir);
+    }
+  });
+
+  // --- init ------------------------------------------------------------------
+  try {
+    const stored = localStorage.getItem(LS_KEY);
+    if (stored && validateProgram(JSON.parse(stored))) {
+      program = JSON.parse(stored);
+      syncSettingsForm();
+    }
+  } catch (e) { /* fresh start */ }
+  render();
+})();
