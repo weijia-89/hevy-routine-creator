@@ -44,7 +44,8 @@ Definitions used throughout:
 
 - About half of people who start an exercise program stop within 6 months. This figure
   comes from older reviews and is widely repeated; modern supervised RCT populations do
-  better. [T2-verified, read:abstract, stale:1994] (DISHMAN1994 / BC-15; corroborated
+  better. [T2-verified, read:abstract, stale:1994] (ROBISON1994 / BC-15, Robison and
+  Rogers 1994; quote verified verbatim in the 2026-12-24 primary-source pass; corroborated
   read:body in a 2011 review)
 - Exercise RCT attrition runs 25-50 percent; completers average 66 percent adherence to prescribed sessions (14 trials, N=783). [T1-verified, read:body] (LINKE2011 / BC-14; both figures as reported in that review.)
 - Supervised training dropout 13.2 percent vs 20.8 percent unsupervised across 209 RCTs; supervision is itself an adherence intervention. [T2-verified, read:abstract] (VANCAMPFORT2024; magnitudes are abstract-verbatim from knee or hip osteoarthritis trials, mean age 64, so treat as direction evidence, not a gym-population magnitude.)
@@ -75,9 +76,12 @@ missed session as a scheduling signal, never a character verdict.
   +1,050 at 6 months, +464 at 1 year, +121 at 2 years (not significant), +434 at 3-4
   years. The effect fades to roughly 40 percent of its short-term size by 1 year.
   [T1-verified, read:body]
-- IT-based self-monitoring meta-analysis, 42 studies: moderate effect on time-based
-  activity (d=0.70) and smaller on step-based (d=0.57), with high heterogeneity and
-  publication-bias signals. [T2-verified, read:body]
+- IT-based self-monitoring meta-analysis, 42 studies: main pooled effects are a moderate
+  time-based activity effect (g = -0.63, 95% CI -0.81 to -0.46) and a small step-based
+  effect (g = -0.34, 95% CI -0.55 to -0.13), with high heterogeneity and publication-bias
+  signals; the larger figures sometimes quoted (time-based 0.70, step-based 0.57) are
+  subgroup analyses (moderate-PA-only; one outlier study removed), not the main pooled
+  estimates. [T2-verified, read:body]
 - Absolute-term reading: d=0.31 on a ~50 percent baseline activity outcome converts to
   roughly 10-12 percentage points of behavior uptake [inferred:SMD-to-proportion
   conversion]; the gym-specific trials below put concrete percentage points on it.
@@ -123,7 +127,8 @@ missed session as a scheduling signal, never a character verdict.
   r=0.27-0.38; controlled motivation correlates near zero or negative. [T2-verified,
   read:body (partial)]
 - The one large RCT with autonomy support as the manipulated variable: 1-year
-  autonomy-supportive program vs generic health education in 239 sedentary women. At
+  autonomy-supportive program vs generic health education in overweight, sedentary
+  women (258 randomized, 221 in the valid initial sample per the 2011 report). At
   12 months: 300 vs 162 minutes/week of moderate-plus-vigorous exercise (+138 min/week,
   both P<0.001); at 24 months: 272 vs 179 min/week, still significant (P=0.009). Session
   attendance for the intervention arm averaged ~87 percent [inferred:reported in the
@@ -146,7 +151,8 @@ missed session as a scheduling signal, never a character verdict.
   the winning package is planning prompts plus reminders plus small incentives
   (+9 to +27 percent relative attendance during the intervention); every one of the
   24 significant conditions included that package. Caveat: all 53 intervention
-  conditions ran the full package and no alone-arms were tested, so the megastudy
+  conditions received the planning prompts and reminders, and most received
+  microincentives (no alone-arms were tested), so the megastudy
   shows the package works as a unit; which component drives the effect is untested.
   Classic self-monitoring meta effects are comparable in size but measured on
   self-reported activity, not gym check-ins, and step-count gains fade to near zero by
@@ -317,8 +323,10 @@ fetches, plus line-level verification greps.
 - BC-14 | T1 | Linke, Gallo and Norman 2011. Attrition and adherence rates of sustained
   vs intermittent exercise interventions. Ann Behav Med 42(2):197-209
   | https://doi.org/10.1007/s12160-011-9279-8 | 2026-12-24 | read:body
-- BC-15 | T2 | Dishman 1994. Adherence to exercise programmes: recommendations. Sports
-  Med 17(1):39-52 | https://pubmed.ncbi.nlm.nih.gov/8153498/ | 2026-12-24 | read:abstract
+- BC-15 | T2 | Robison JI, Rogers MA 1994. Adherence to exercise programmes:
+  recommendations. Sports Med 17(1):39-52 (author attribution corrected from "Dishman"
+  in the 2026-12-24 primary-source pass; PMID 8153498 is this paper)
+  | https://pubmed.ncbi.nlm.nih.gov/8153498/ | 2026-12-24 | read:abstract
 - BC-16 | T2 | Ryan, Duineveld, Di Domenico, Hardin, Bagley and Deci 2023. Meta-analysis
   within self-determination theory. (PDF hosted at selfdeterminationtheory.org)
   | https://selfdeterminationtheory.org/wp-content/uploads/2023/01/2023_RyanDuineveldDiDomenicoEtAl_Meta.pdf

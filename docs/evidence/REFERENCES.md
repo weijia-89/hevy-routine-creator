@@ -2,6 +2,8 @@
 
 Assembled 2026-12-24 from the "REFERENCES rows proposed" sections of the 7 Phase 0 briefs in `docs/evidence/` (01-supersets-vs-straight-sets.md through 07-minimum-effective-dose.md). Originally mechanical assembly only. Updated 2026-12-24 by the Phase 4 fixer per ADVERSARIAL_REVIEW.md: tag-vocabulary legend added, four rows added (ROBINSON2019 under the retracted-source policy, MARTIKAINEN2025, JIANG2019, VANCAMPFORT2024), two rows completed with authors, read-depths upgraded where bodies were read (PELLAND2025, SCHOENFELD2017, REMMERT2025), and the FINK2020 / BURKE2025 year metadata fixed. Additions and upgrades are marked inline.
 
+Updated 2026-12-24 by the primary-source verification pass (local machine, full network; closes the Loop 3 egress limitation, see ADVERSARIAL_REVIEW.md Loop 4): 60+ primary sources re-retrieved directly. Two rows renamed for authorship corrections (DISHMAN1994 → ROBISON1994; SCHOENFELD2018 → GRGIC2019), one row added (HALPERIN2021), and the BOUTAGY2026 anomaly updated to the pinned v4 figures.
+
 Citing-brief codes: `01` = 01-supersets-vs-straight-sets.md, `02` = 02-weekly-set-landmarks.md, `03` = 03-rir-vs-failure.md, `04` = 04-frequency-at-equal-volume.md, `05` = 05-deloads-and-autoregulation.md, `06` = 06-behavior-change-adherence.md, `07` = 07-minimum-effective-dose.md.
 
 ## Tag vocabulary
@@ -57,7 +59,7 @@ Citing-brief codes: `01` = 01-supersets-vs-straight-sets.md, `02` = 02-weekly-se
 | THOMAS2016 | T1 | Thomas MH, Burns SP. 2016. Increasing Lean Mass and Strength: A Comparison of High Frequency Strength Training to Low Frequency Strength Training. Int J Exerc Sci 9(2):159-167 | https://pmc.ncbi.nlm.nih.gov/articles/PMC4836564/ (PMID 27182422) | 2026-12-24 | read:body | 04 |
 | GOMES2019 | T1 | Gomes GK, Franco CM, Nunes PRP, Orsatti FL. 2019. High-Frequency Resistance Training Is Not More Effective Than Low-Frequency Resistance Training in Increasing Muscle Mass and Strength in Well-Trained Men. J Strength Cond Res 33(Suppl 1):S130-S139 | https://pubmed.ncbi.nlm.nih.gov/29489727/ | 2026-12-24 | read:abstract | 04 |
 | SCHOENFELD2016 | T1 | Schoenfeld BJ, Ogborn D, Krieger JW. 2016. Effects of Resistance Training Frequency on Measures of Muscle Hypertrophy: A Systematic Review and Meta-Analysis. Sports Med 46:1689-1697 | https://doi.org/10.1007/s40279-016-0543-8 (PMID 27102172) | 2026-12-24 | read:abstract | 04 |
-| SCHOENFELD2018 | T1 | Schoenfeld BJ, Grgic J. 2018. Resistance training frequency and skeletal muscle hypertrophy: A review of available evidence. Sports Med | https://pubmed.ncbi.nlm.nih.gov/30236847/ (PMID 30236847) | 2026-12-24 | read:abstract | 04 |
+| GRGIC2019 | T2 | Grgic J, Schoenfeld BJ, Latella C. 2019 (online 2018). Resistance training frequency and skeletal muscle hypertrophy: A review of available evidence. J Sci Med Sport 22(3):361-370 (renamed from SCHOENFELD2018 in the 2026-12-24 primary-source pass: PMID 30236847 is a Grgic/Schoenfeld/Latella narrative review in J Sci Med Sport, not a Schoenfeld & Grgic Sports Medicine paper; tier lowered T1 → T2 to match a narrative review) | https://pubmed.ncbi.nlm.nih.gov/30236847/ | 2026-12-24 | read:abstract | 04 |
 | CURRIER2023 | T1 | Currier BS, McLeod JC, Banfield L, Beyene J, Welton NJ, D'Souza AC, et al. 2023. Resistance training prescription for muscle strength and hypertrophy in healthy adults: a systematic review and Bayesian network meta-analysis. Br J Sports Med 57(18):1211-1220 | https://pmc.ncbi.nlm.nih.gov/articles/PMC10579494/ | 2026-12-24 | read:body | 04 |
 | BERNARDEZVAZQUEZ2022 | T1 | Bernárdez-Vázquez R, Raya-González J, Castillo D, Beato M. 2022. Resistance Training Variables for Optimization of Muscle Hypertrophy: An Umbrella Review. Front Sports Act Living 4:949021 | https://oars.uos.ac.uk/2612/1/Resistance%20Training%20Variables--.pdf | 2026-12-24 | read:body | 04 |
 | BOUTAGY2026 | T2 | Boutagy AG, McKean M. 2026. Resistance Training Frequency and Muscle Hypertrophy: A Systematic Review and Meta-Analysis of Volume-Equated Trials. medRxiv v4 (preprint, not peer reviewed) | https://doi.org/10.64898/2026.10.07.26365015 | 2026-12-24 | read:body (abstract + methods; pooled estimate changed between preprint versions — flagged by lane 04) | 04 |
@@ -85,8 +87,9 @@ Citing-brief codes: `01` = 01-supersets-vs-straight-sets.md, `02` = 02-weekly-se
 | GAVANDA2025 | T2 | Gavanda, Held, Schrey, Oberwetter, Lazzaro, Pergelt and Geisler 2025. Optimizing resistance training outcomes: comparing in-person supervision, online coaching, and self-guided approaches. J Strength Cond Res 39(11):1129-1137 | https://pmc.ncbi.nlm.nih.gov/articles/PMC12529976/ | 2026-12-24 | read:body | 06 |
 | LINKE2011 | T1 | Linke, Gallo and Norman 2011. Attrition and adherence rates of sustained vs intermittent exercise interventions. Ann Behav Med 42(2):197-209 | https://doi.org/10.1007/s12160-011-9279-8 | 2026-12-24 | read:body | 06 |
 | VANCAMPFORT2024 | T2 | Vancampfort D et al. 2024. Dropout From Exercise Interventions in Adults With Knee or Hip Osteoarthritis: A Systematic Review and Meta-analysis. Arch Phys Med Rehabil 105(12) | https://pubmed.ncbi.nlm.nih.gov/38484833/ | 2026-12-24 | read:abstract (added by the fixer 2026-12-24; attributes brief 06's supervised 13.2% vs 20.8% dropout baseline; OA populations, mean age 64, direction evidence only) | 06 |
-| JIANG2019 | T2 | Jiang J, Cameron AF 2019. IT-Based Self-Monitoring Interventions to Promote Physical Activity and Weight Loss: A Meta-Analysis of Change-from-Baseline Effects. HICSS-52 proceedings, 3878-3887 (exercise outcomes only; diet/weight content outside repo scope) | https://doi.org/10.24251/hicss.2019.470 | 2026-12-24 | read:body (authors captured by the fixer 2026-12-24; resolves the former authorless brief-06 BC-04) | 06 |
-| DISHMAN1994 | T2 | Dishman 1994. Adherence to exercise programmes: recommendations. Sports Med 17(1):39-52 | https://pubmed.ncbi.nlm.nih.gov/8153498/ | 2026-12-24 | read:abstract | 06 |
+| JIANG2019 | T2 | Jiang J, Cameron AF 2019. IT-Based Self-Monitoring Interventions to Promote Physical Activity and Weight Loss: A Meta-Analysis of Change-from-Baseline Effects. HICSS-52 proceedings, 3878-3887 (exercise outcomes only; diet/weight content outside repo scope; main pooled PA effects verified in the 2026-12-24 primary pass: time-based g = -0.63 [-0.81, -0.46], step-based g = -0.34 [-0.55, -0.13]; the 0.70/0.57 figures are subgroup analyses) | https://doi.org/10.24251/hicss.2019.470 | 2026-12-24 | read:body (authors captured by the fixer 2026-12-24; resolves the former authorless brief-06 BC-04; full proceedings text re-read in the 2026-12-24 primary-source pass) | 06 |
+| HALPERIN2021 | T1 | Halperin I, Malleron T, Har-Nir I, Androulakis-Korakakis P, Wolf M, Fisher J, Steele J 2021 (print 2022). Accuracy in Predicting Repetitions to Task Failure in Resistance Exercise: A Scoping Review and Exploratory Meta-analysis. Sports Med 52:377-390 (underprediction of reps to task failure = 0.95 [95% CI 0.17-1.73], I2 = 97.9%, 12 studies / 414 participants / 262 effect sizes; row added in the 2026-12-24 primary-source pass to resolve former NEEDS-CITATION #4) | https://doi.org/10.1007/s40279-021-01559-x | 2026-12-24 | read:abstract (Springer abstract read via search-retrieved primary page) | 03 |
+| ROBISON1994 | T2 | Robison JI, Rogers MA 1994. Adherence to exercise programmes: recommendations. Sports Med 17(1):39-52 (renamed from DISHMAN1994 in the 2026-12-24 primary-source pass: PMID 8153498 is by Robison and Rogers, not Dishman) | https://pubmed.ncbi.nlm.nih.gov/8153498/ | 2026-12-24 | read:abstract | 06 |
 | RYAN2023 | T2 | Ryan, Duineveld, Di Domenico, Hardin, Bagley and Deci 2023. Meta-analysis within self-determination theory. (PDF hosted at selfdeterminationtheory.org) | https://selfdeterminationtheory.org/wp-content/uploads/2023/01/2023_RyanDuineveldDiDomenicoEtAl_Meta.pdf | 2026-12-24 | read:body (partial; page numbers unverified) | 06 |
 | ANDROULAKISKORAKAKIS2020 | T1 | Androulakis-Korakakis, Fisher, Steele 2020. The Minimum Effective Training Dose Required to Increase 1RM Strength in Resistance-Trained Men: A Systematic Review and Meta-Analysis. Sports Medicine 50:751-765 | https://doi.org/10.1007/s40279-019-01236-0 | 2026-12-24 | read:body (Springer full page) | 07 |
 | ANDROULAKISKORAKAKIS2021 | T2 | Androulakis-Korakakis et al. 2021. The Minimum Effective Training Dose Required for 1RM Strength in Powerlifters. Frontiers in Sports and Active Living | https://doi.org/10.3389/fspor.2021.713655 | 2026-12-24 | read:body (full page) | 07 |
@@ -159,7 +162,7 @@ Every lane-local citation ID appearing in a brief's proposed rows, and its canon
 | R7 | THOMAS2016 |
 | R8 | GOMES2019 |
 | R9 | SCHOENFELD2016 |
-| R10 | SCHOENFELD2018 |
+| R10 | GRGIC2019 |
 | R11 | CURRIER2023 |
 | R12 | BERNARDEZVAZQUEZ2022 |
 | R13 | BOUTAGY2026 |
@@ -197,7 +200,7 @@ Every lane-local citation ID appearing in a brief's proposed rows, and its canon
 | BC-12 | HABLA2021 |
 | BC-13 | GAVANDA2025 |
 | BC-14 | LINKE2011 |
-| BC-15 | DISHMAN1994 |
+| BC-15 | ROBISON1994 |
 | BC-16 | RYAN2023 |
 
 ### Brief 07 (07-minimum-effective-dose.md)
@@ -250,7 +253,7 @@ Citations appearing in briefs that do not resolve through the registry:
 **Body-cited sources with no proposed REFERENCES row and no lane-local ID:**
 
 3. Brief 02 — Robinson et al. 2019 (IJSPP), retracted — **RESOLVED 2026-12-24:** registry row ROBINSON2019 added under the retracted-source policy.
-4. Brief 03 — Helms/RPE-scale line of work ("Under-prediction of RIR by ~1 rep"), tagged [T3-cited], cited within REFALO2024 full text; no specific paper identified. **Policy note (fixer 2026-12-24):** stays row-less under the `T*-cited` class — it is cited only through REFALO2024's row, is not load-bearing alone, and must get its own row + read before any engine rule relies on it directly.
+4. Brief 03 — Helms/RPE-scale line of work ("Under-prediction of RIR by ~1 rep"), tagged [T3-cited], cited within REFALO2024 full text; no specific paper identified. **RESOLVED 2026-12-24** by the primary-source pass: the primary is Halperin et al. 2021 (scoping review + exploratory meta-analysis, Sports Med 52:377-390, underprediction 0.95 reps [95% CI 0.17-1.73]); registry row HALPERIN2021 added; brief 03's finding 4 now cites it directly at [T1-verified, read:abstract].
 5. Brief 05 — Ogasawara trials and Gentil trial (periodic-training breaks), tagged [T3-cited, read:body of citing review]; secondhand through HALONEN2024. **Policy note:** stays row-less under the `T*-cited` class for the same reason.
 6. Brief 06 — Silva 2010 (J Behav Med), companion autonomy-support RCT. **Policy note:** stays row-less, cited through SILVA2011's row.
 7. Brief 07 — Graves et al. (leg-extension maintenance trial), tagged [T3-cited, read:body of citing review], cited inside IVERSEN2021. **Policy note:** stays row-less, cited through IVERSEN2021's row.
@@ -259,7 +262,7 @@ Citations appearing in briefs that do not resolve through the registry:
 
 - **FINK2020 year mismatch:** **RESOLVED 2026-12-24** by the fixer: the paper published online 2020-10-18 and the print issue is Vol 3 Issue 4, November 2021, pages 355-363 (verified via SciOpen). Row updated to carry both dates; canonical ID stays FINK2020.
 - **MCLEOD2024 year mismatch:** **RESOLVED 2026-12-24:** brief 07 body text corrected to "McLeod et al. 2024"; the row was already correct (J Sport Health Sci 13(1), DOI 10.1016/j.jshs.2023.06.005, print 2024).
-- **BOUTAGY2026 version instability:** lane 04 reports the pooled estimate changed between preprint versions (g = -0.06 vs g = -0.02 on the same page); exact numbers should not be quoted from this row without pinning a version.
+- **BOUTAGY2026 version instability:** **PINNED 2026-12-24** by the primary-source pass: current v4 (posted 2026-11-21) reports g = -0.06 (95% CI -0.24 to 0.13), I² = 0%, prediction interval -0.26 to 0.14; the one-vs-three contrast (g = -0.23 [-0.57, 0.10]) is stable across versions. Exact numbers should be quoted only from a pinned version.
 - **REMMERT2025:** upgraded from title-only to read:abstract 2026-12-24 (landing page incl. abstract); full body still not retrieved, so the per-session set cap remains [inferred:priors-only] in brief 04's engine rule.
 - **PELLAND2025 depth conflict is substantive** (see Discrepancies #3): **RESOLVED 2026-12-24** — journal body read; row upgraded to read:body.
 - **Institutional/anonymous IDs:** FLORIDAATLANTICUNIVERSITY2024 (press release), RPHUBVISUALIZER (no publication year captured), AELLIC2022 (year inferred from the critiqued paper, not captured) deviate from the standard author-surname format because no person author or year was available; flagged rather than guessed. Reviewed 2026-12-24: acceptable as-is per ADVERSARIAL_REVIEW nit 16 (non-standard IDs flagged, not fabricated).

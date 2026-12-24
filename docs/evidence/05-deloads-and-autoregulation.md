@@ -45,7 +45,7 @@ Definitions (first use):
 ### 4. Reactive deload triggers (performance drop, fatigue) have no direct resistance-training evidence
 
 - The ROADMAP's Phase 2 trigger list (performance drop across two sessions, missed-week recovery, user-reported fatigue) has no controlled test in resistance training. No retrieved study randomized lifters to reactive-deload versus keep-going after a performance drop. [unknown]
-- Closest evidence is cross-domain and direction-only: Aubry et al. 2014, 33 trained triathletes (endurance): athletes who dropped performance while reporting high fatigue (functional overreaching) had smaller taper supercompensation and 7/10 reported upper-respiratory infections, versus 2/12 acute-fatigue athletes who maintained performance under the same load and rebounded normally. Reading: performance drop plus high fatigue is the bad signal; performance drop without fatigue often resolves without intervention. [T1-verified, read:body; cross-domain, endurance-only]
+- Closest evidence is cross-domain and direction-only: Aubry et al. 2014, 33 trained triathletes (endurance): athletes who dropped performance while reporting high fatigue (functional overreaching) had smaller taper supercompensation and higher infection prevalence (70% of the functional-overreaching group reported infections, vs 20% of acute-fatigue athletes who maintained performance under the same load and rebounded normally, and 10% of controls; 10 infection cases total). Reading: performance drop plus high fatigue is the bad signal; performance drop without fatigue often resolves without intervention. [T1-verified, read:body; cross-domain, endurance-only] (infection figures corrected to the primary's reported prevalences in the 2026-12-24 primary-source pass; the earlier "7/10 vs 2/12" phrasing mixed the case count with the wrong denominators.)
 - Bell et al. 2025 narrative review confirms reactive deloading is coach practice guided by objective plus subjective measures, and states explicitly that no study has objectively defined deloading outcomes. [T3-verified, read:body]
 
 ## Contested block: do scheduled deloads help at all?
@@ -91,9 +91,9 @@ Definitions (first use):
 
 "Autoregulatory progressive resistance exercise demonstrated greater improvement in 1RM bench press strength (APRE: 93.4 +/- 103 N vs. LP: -0.40 +/- 49.6 N; ANCOVA: F = 7.1, p = 0.02)"
 
-3. Martikainen et al. 2025, RIR 1-4 versus RIR 1 RCT (Springer abstract only; full body not retrieved this run):
+3. Martikainen et al. 2025, RIR 1-4 versus RIR 1 RCT (Springer abstract only; full body not retrieved this run; snippet corrected to the abstract's actual wording in the 2026-12-24 primary-source pass):
 
-"Varying proximity-to-failure may not enhance short-term RT adaptations, but it allows RT with lower RPE. We also showed that RIR accuracy is already acceptable at baseline in resistance-trained individuals"
+"Varying proximity-to-failure may not enhance short-term RT adaptations, but it allows RT with lower RPE. ... Although RIR accuracy was satisfactory at baseline, it further improved in RIR1-4."
 
 ## RETRIEVAL-ORDER log
 

@@ -108,6 +108,18 @@ Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, PELLAND
 
 ## One-line rows (context, not decision-rule backing)
 
+### Loop 4 — primary-source verification pass (2026-12-24, local machine with full network)
+
+Closes the Loop 3 egress limitation: primaries re-retrieved directly instead of through compendia. Outcome by row:
+
+- Verified against the primary with no change needed (abstract or full text re-retrieved this pass): ZHANG2025 (PMC body), PELLAND2025 (preprint body + journal abstract via Europe PMC — the Springer journal body itself was unreachable this pass, returning 503 to this network; all quoted figures verified in the preprint body, whose wording the fixer previously confirmed matches the journal), ROBINSON2024 (Abertay accepted manuscript + PubMed abstract + FAU press release), REFALO2022 (PMC body), GRGIC2022a (PMC body), BAZVALLE2022 (PMC body), COLEMAN2024 (PeerJ body), MILKMAN2021 (PMC body), IVERSEN2024/FINK2020/ROBBINS2010/PAZ2017/IVERSEN2021 (publisher or PMC), KRIEGER2010, RALSTON2017, AK2020 (PubMed), AK2021 (Frontiers abstract), MCLEOD2024 (PMC body), ENCARNAO2022 (MDPI body), SPIERING2021, BOSQUET2013 (PubMed), SCHOENFELD2019a (PMC body), ENES2024a/b, BRIGATTO2022, SCHOENFELD2019b, GRGIC2018, CUTHBERT2021, SCHOENFELD2016, ZARONI2019, BRIGATTO2019, GOMES2019, THOMAS2016, CURRIER2023, VIEIRA2021, MORANNAVARRO2017, MANN2010, HELMS2018, HICKMOTT2022, MARTIKAINEN2025, BELL2025, AUBRY2014 (PubMed), PANCAR2026 (PMC body), HALONEN2024 (abstract), MICHIE2009, ECKERSTORFER2018 (PMC body), CHAUDHRY2020 (PMC body), BELANGERGRAVEL2013 (T&F abstract), SHEERAN2025 (T&F body), MILNE2002 (Wiley body), SILVA2011 (SDT PDF body), MOSSMAN2022 (S2 abstract), HABLA2021 (S2 abstract), GAVANDA2025 (PMC body), LINKE2011 (PMC body), VANCAMPFORT2024 (PubMed), JIANG2019 (HICSS full text), REMMERT2025 (SportRxiv abstract), BOUTAGY2026 (medRxiv v4 abstract, pinned).
+- Corrections folded into briefs (details in ADVERSARIAL_REVIEW.md Loop 4): REFALO2024 magnitudes restated as 0.181 vs 0.182 cm; Halperin 2021 pinned as the RIR-underprediction primary (new row HALPERIN2021, resolves NEEDS-CITATION #4); VIEIRA2021 RPE-subgroup caveat added; Aubry infection figures restated as prevalences; Martikainen quote corrected to abstract wording; Krieger trend values corrected to 0.24/0.34; Iversen 2021 quote scope widened to supersets + drop sets + rest-pause; Boutagy pinned to v4 g = -0.06 [-0.24, 0.13]; Jiang main-vs-subgroup figures corrected; Silva sample corrected to 258 randomized / 221 analyzed; megastudy caveat refined (planning+reminders in all 53, microincentives in most).
+- Authorship/registry corrections: DISHMAN1994 → ROBISON1994; SCHOENFELD2018 → GRGIC2019 (authors, journal, year corrected; tier T1 → T2 as a narrative review).
+- Changed tags/read-depth: HALPERIN2021 added [T1, read:abstract]; GRGIC2019 tier changed; no other tier or read-depth changed.
+- Unreachable this pass: PELLAND2025 Springer journal full text (HTTP 503 to this network) and PANCAR2026 nature.com (503; PMC mirror used instead — that is the primary deposit). No source was silently left on its prior tag without this note.
+
+### Original one-line rows (pre-Loop-4, retained)
+
 - IVERSEN2021 (also full row above) — narrative; context for 07.
 - SCHOENFELD2017 — T1 meta-regression, 15 studies; **[folded back 2026-12-24]:** read:body canonical (full-text PDF re-read by the fixer; Table 2 and the ">12 sets paucity" statement verified verbatim); now safe to quote 0.37%/set engine-facing.
 - BRIGATTO2022 — T2 abstract; single trial, direction only.
