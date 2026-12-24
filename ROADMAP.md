@@ -83,6 +83,15 @@ Rules the engine applies:
    balanced across the week. `[speculative: coaching heuristics]`
 5. Rep-range schemes by goal, with per-exercise overrides.
    `[consensus, wide bands]`
+6. Closest-match fallback. When no template matches exactly, the engine
+   ranks candidates by movement pattern, muscle group, and equipment,
+   then presents the top choices for one-tap confirmation instead of
+   failing or silently picking. Timed sets convert to slow-tempo reps
+   when the nearest template is rep-based. `[speculative: product bet]`
+7. Instruction population. Exercise entries carry the template's
+   instructions and images into the routine where the Hevy API exposes
+   them, so each movement explains itself inside the app.
+   `[speculative: depends on API surface]`
 
 Output: the same JSON payload the current script sends, plus a plain-English
 "why this program" block the UI can show.
