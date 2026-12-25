@@ -48,9 +48,36 @@
           <option value="5">5</option>
           <option value="6">6</option>
         </select>
+        <label for="set-minutes">Minutes per session (time budget)</label>
+        <input type="number" id="set-minutes" min="10" max="180" step="5" value="65">
         <p class="field-hint">Frequency is treated as scheduling only (brief 04): the
         weekly set budget is spread across the sessions you have, and the spread
-        itself carries no growth claim.</p>
+        itself carries no growth claim. Generated sessions are trimmed until the
+        rough time estimate fits your minutes, and the notes list every cut. Leave
+        the box empty for no limit.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Equipment</legend>
+        <div class="choice-row">
+          <label><input type="checkbox" name="equipment" value="barbell" checked> Barbell</label>
+          <label><input type="checkbox" name="equipment" value="dumbbell" checked> Dumbbells</label>
+          <label><input type="checkbox" name="equipment" value="bands" checked> Bands</label>
+          <label><input type="checkbox" name="equipment" value="bench" checked> Bench</label>
+          <label><input type="checkbox" name="equipment" value="machine" checked> Gym machines and cables</label>
+        </div>
+        <p class="field-hint">The generator only picks exercises you can do with the
+        equipment on this list. Bodyweight movements are always available.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Avoid</legend>
+        <label for="set-avoid">Movements to avoid</label>
+        <input type="text" id="set-avoid" placeholder="e.g. Barbell row, squat" maxlength="200">
+        <p class="field-hint">Comma-separated exercise names, words from a name
+        (deadlift removes every deadlift) or movement patterns (push, pull, squat,
+        hinge, core). The notes name any entry that matches nothing. If a required
+        pattern loses all its exercises, generation stops and says which pattern.</p>
       </fieldset>
 
       <fieldset>
@@ -67,7 +94,10 @@
           <label><input type="radio" name="availability" value="normal" checked> Normal week</label>
           <label><input type="radio" name="availability" value="reduced"> Reduced week</label>
         </div>
-        <label class="check-label"><input type="checkbox" id="set-older"> Apply the higher reduced-week floor (2&ndash;3 sets per pattern; brief 07 offers this for adults 60 and over)</label>
+        <label class="check-label"><input type="checkbox" id="set-older" checked> Apply the higher reduced-week floor (2&ndash;3 sets per pattern; brief 07 offers this for adults 60 and over)</label>
+        <p class="field-hint">On by default because the one controlled reduced-dose
+        trial found the young-adult floor did not preserve muscle in older adults;
+        brief 07 rule 3 makes the higher floor the default reduced template.</p>
       </fieldset>
 
       <fieldset>
@@ -77,9 +107,11 @@
         <select id="set-priority">
           <option value="">None</option>
         </select>
-        <p class="field-hint">RIR self-estimates run about one rep low on average, so a
-        reported 3 RIR often lands nearer 2 (Halperin 2021). The engine does not set
-        targets below 1 RIR.</p>
+        <p class="field-hint">RIR self-estimates run about one rep low on average
+        (Halperin 2021), so a reported 3 RIR usually means you are nearer 4: the
+        real risk is undershooting the target effort, not drifting into failure.
+        The engine does not set targets below 1 RIR because estimates vary about
+        1.5 reps between people.</p>
       </fieldset>
 
       <fieldset>
@@ -91,6 +123,7 @@
       <div class="btn-row">
         <button type="button" id="generate-btn" class="btn btn-primary">Generate starter program</button>
       </div>
+      <p id="generate-msg" class="error-text" role="alert"></p>
     </form>
   </section>
 

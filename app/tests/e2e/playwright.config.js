@@ -3,7 +3,7 @@
 const os = require('node:os');
 const path = require('node:path');
 
-const port = 4182;
+const port = 4179;
 const baseURL = `http://127.0.0.1:${port}/`;
 
 module.exports = {
@@ -13,6 +13,7 @@ module.exports = {
   reporter: 'list',
   retries: 0,
   timeout: 30000,
+  // A stray test.only would silently shrink the deploy gate.
   forbidOnly: !!process.env.CI,
   use: {
     baseURL,

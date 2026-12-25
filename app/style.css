@@ -9,7 +9,7 @@
   --accent: #0d5c52;
   --accent-dark: #09463e;
   --border: #d9dee3;
-  --border-strong: #b6bec6;
+  --border-strong: #8d959d;
   --flag: #7a4d00;
   --bg: #ffffff;
   --bg-subtle: #f6f8f9;
@@ -175,6 +175,8 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   border-color: transparent;
   padding: 0.25rem 0.55rem;
   font-size: 0.95rem;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .btn-icon:hover { background: var(--bg-subtle); }
