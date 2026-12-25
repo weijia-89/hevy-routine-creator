@@ -359,6 +359,16 @@ test('the failure-spacing constant drives both the audit flag and the why block'
   }
 });
 
+test('a strength program notes a pattern that appears in only one session', () => {
+  const lift = (id) => ENGINE.fromLibrary(id, 'strength');
+  const noted = (goal, ...sessions) => noteTexts({ ...base, goal, sessions: sessions.map((ids, i) => ({ name: `Session ${i + 1}`, exercises: ids.map(lift) })) })
+    .filter(t => /appears in one session/.test(t)).map(t => t.match(/the (\w+) pattern/)[1]);
+  assert.deepEqual(noted('strength', ['bench', 'row', 'squat'], ['bench', 'row', 'rdl']), ['squat', 'hinge']);
+  assert.deepEqual(noted('strength', ['bench', 'row', 'squat'], ['bench', 'row', 'squat']), []);
+  assert.deepEqual(noted('strength', ['bench', 'squat'], ['bench', 'calf']), ['squat'], 'a calf raise counted as a squat exposure');
+  assert.deepEqual(noted('hypertrophy', ['bench', 'row', 'squat'], ['bench', 'row', 'rdl']), []);
+});
+
 test('programs saved before the new fields existed still audit and take a recovery week', () => {
   const old = generateProgram(base);
   for (const key of ['equipment', 'avoid', 'minutesPerSession', 'trims']) delete old[key];

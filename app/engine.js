@@ -497,8 +497,8 @@ function audit(program) {
       const pTotals = weeklyPatternTotals(program);
       for (const p of ['push', 'pull', 'squat', 'hinge']) {
         const sessionsWith = new Set();
-        program.sessions.forEach(s => s.exercises.forEach(e => { if (e.pattern === p && e.sets > 0) sessionsWith.add(s); }));
-        if (sessionsWith.length === 1 && pTotals[p] > 0) {
+        program.sessions.forEach(s => s.exercises.forEach(e => { if (patternOf(e) === p && e.sets > 0) sessionsWith.add(s); }));
+        if (sessionsWith.size === 1 && pTotals[p] > 0) {
           notes.push({ level: 'info', text: `Strength goal: the ${p} pattern appears in one session. Two or more exposures of each pattern per week fit the practice evidence; this is a preference, not a requirement.` });
         }
       }
