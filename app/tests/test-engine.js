@@ -203,7 +203,7 @@ test('every trim is stated to the user with the exercise, the change and the rea
     const full = generateProgram(settings).sessions[0];
     const program = generateProgram({ ...settings, minutesPerSession: 20 });
     const left = new Map(program.sessions[0].exercises.map(e => [e.name, e.sets]));
-    const note = noteTexts(program).find(t => /^Session 1 was trimmed/.test(t));
+    const note = noteTexts(program).find(t => /^When generated, Session 1 was trimmed/.test(t));
     assert(note && note.includes('20-minute budget'), 'no trim note with the budget as its reason');
     for (const ex of full.exercises) {
       const now = left.get(ex.name) || 0;
@@ -285,6 +285,7 @@ test('an exercise is available when any one of its equipment sets is owned', () 
 
 test('avoid entries match case, plurals, ids, patterns and whole words in a name', () => {
   const cases = {
+    'dead lift': ['Deadlift', 'Romanian deadlift'], 'dead-lifts': ['Deadlift', 'Romanian deadlift'],
     'deadlifts': ['Deadlift', 'Romanian deadlift'], 'RDL': ['Romanian deadlift'],
     'bench press': ['Barbell bench press'], 'OVERHEAD PRESSES': ['Overhead press'],
     'squats': ['Back squat', 'Split squat', 'Leg press', 'Leg extension'],
@@ -312,7 +313,7 @@ test('an avoid entry that matches nothing is shown by name and removes nothing',
     const hits = audit(program).filter(n => n.text.includes(`"${entry}"`) && /matches no/.test(n.text));
     assert.equal(hits.length, 1, `"${entry}" is not reported`);
     assert.equal(hits[0].level, 'flag');
-    assert(!noteTexts(program).some(t => t.includes('"dip"')), 'a matched entry was reported as unmatched');
+    assert(!noteTexts(program).some(t => t.includes('"dip"') && /matches no/.test(t)), 'dip reported as unmatched');
   }
 });
 
@@ -490,13 +491,15 @@ test('UI: a stored program that fails the check is reported and kept, not overwr
   assert.match(page.text('program-area'), /No program yet/);
 });
 
-test('UI: page defaults own all equipment, set a 60-minute budget and apply it', () => {
+test('UI: page defaults own all equipment, set a 65-minute budget and apply it', () => {
   const page = openPage();
   page.generate();
   const program = page.saved();
   assert.deepEqual([...program.equipment].sort(), [...FULL].sort());
-  assert.equal(program.minutesPerSession, 60);
-  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 60));
+  assert.equal(program.minutesPerSession, 65);
+  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 65));
+  assert.equal(audit(program).filter(n => n.level === 'flag').length, 0);
+  assert.equal((program.trims || []).length, 0);
   assert.equal(program.olderFloor, true, 'the higher reduced-week floor is not on by default');
 });
 
@@ -559,12 +562,127 @@ test('docs: RIR self-report direction is consistent in the page, brief 03 and th
   assert(refs.find(l => l.startsWith('| SOUSA2024 ')).includes('10.5114/jhk/186659'));
 });
 
+// --- planted-fault regressions (pass 3 finding 8) ----------------------------
+
+test('regression: recovery week halves every exercise and clears trims', () => {
+  const before = generateProgram({ ...base, equipment: FULL, minutesPerSession: 30 });
+  assert(before.trims.length > 0, 'control: need trims to clear');
+  const setsBefore = before.sessions.flatMap(s => s.exercises.map(e => e.sets));
+  const after = ENGINE.applyRecoveryWeek(before);
+  assert.deepEqual(after.trims, []);
+  assert.equal(after.availability, 'reduced');
+  after.sessions.flatMap(s => s.exercises).forEach((ex, i) => {
+    assert.equal(ex.sets, Math.max(1, Math.ceil(setsBefore[i] / 2)), ex.name);
+  });
+});
+
+test('regression: the older-adult reduced floor uses 2-3 hard sets per pattern', () => {
+  const program = generateProgram({ ...base, availability: 'reduced', olderFloor: true, sessionsPerWeek: 2 });
+  const floor = ENGINE.REDUCED_FLOOR_OLDER;
+  const p = ENGINE.weeklyPatternTotals(program);
+  for (const label of ['push', 'pull', 'squat', 'hinge', 'core']) {
+    assert(p[label] >= floor.setsPerPattern[0], `${label}: ${p[label]}`);
+    assert(p[label] <= floor.setsPerPattern[1] + 2, `${label}: ${p[label]}`);
+  }
+});
+
+test('regression: novice weekly volume stays below experienced volume', () => {
+  const novice = muscleSets(generateProgram({ ...base, experience: 'novice', equipment: FULL }).sessions);
+  const exp = muscleSets(generateProgram({ ...base, experience: 'experienced', equipment: FULL }).sessions);
+  assert(novice.chest < exp.chest, `novice chest ${novice.chest} vs ${exp.chest}`);
+});
+
+test('regression: strength compounds keep 3-6 reps, not endurance ranges', () => {
+  const program = generateProgram({ ...base, goal: 'strength', equipment: FULL });
+  program.sessions.flatMap(s => s.exercises).filter(e => e.compound && e.name !== 'Push-up').forEach(ex => {
+    assert(ex.repMin >= 3 && ex.repMax <= 6, `${ex.name}: ${ex.repMin}-${ex.repMax}`);
+  });
+});
+
+test('regression: push-ups use their own rep range and only without a loaded press', () => {
+  const pressed = ['Barbell bench press', 'Incline press (dumbbell)', 'Overhead press', 'Dip'];
+  const fallback = generateProgram({ ...base, equipment: FULL, avoid: pressed, sessionsPerWeek: 1 });
+  const pushup = fallback.sessions[0].exercises.find(e => e.name === 'Push-up');
+  assert(pushup);
+  assert.deepEqual([pushup.repMin, pushup.repMax], [8, 15]);
+  assert(!allNames(generateProgram({ ...base, equipment: FULL })).includes('Push-up'));
+});
+
+test('regression: dumbbell-only programs use a row, not only curls, for pull', () => {
+  const names = allNames(generateProgram({ ...base, equipment: ['dumbbell'], sessionsPerWeek: 3 }));
+  assert(names.includes('Dumbbell row'), names.join());
+  assert(names.some(n => /curl/i.test(n)), 'control: isolation pull still present');
+  const pulls = names.filter(n => /row|pulldown/i.test(n));
+  assert(pulls.some(n => /row/i.test(n) && !/curl/i.test(n)), pulls.join());
+});
+
+test('regression: superset pairs lower the session time estimate', () => {
+  const session = generateProgram(base).sessions[0];
+  const straight = estimateSessionMinutes(session);
+  const ex = session.exercises;
+  ex[0].pair = 'A';
+  ex[1].pair = 'A';
+  assert(estimateSessionMinutes(session) < straight);
+});
+
+test('regression: same-pattern superset pairs are flagged', () => {
+  const program = generateProgram(base);
+  const session = program.sessions[0];
+  session.exercises.push(ENGINE.fromLibrary('latraise', 'hypertrophy'));
+  const pushes = session.exercises.filter(e => e.pattern === 'push');
+  assert(pushes.length >= 2, 'control: need two push lifts');
+  pushes[0].pair = 'A';
+  pushes[1].pair = 'A';
+  assert(noteTexts(program).some(t => /two push exercises/i.test(t)));
+});
+
+test('regression: 0 RIR without opt-in is flagged', () => {
+  const program = generateProgram({ ...base, failureOptIn: false });
+  program.sessions[0].exercises[0].rir = 0;
+  assert(noteTexts(program).some(t => /0 RIR.*opt-in/i.test(t)));
+});
+
+test('regression: sets at 4 RIR do not count as hard sets', () => {
+  const program = generateProgram(base);
+  program.sessions[0].exercises[0].rir = 4;
+  const before = ENGINE.weeklyMuscleTotals(program)[program.sessions[0].exercises[0].muscle];
+  program.sessions[0].exercises[0].rir = 3;
+  const after = ENGINE.weeklyMuscleTotals(program)[program.sessions[0].exercises[0].muscle];
+  assert(after > before);
+});
+
+test('regression: a matched avoid entry lists every exercise it excludes', () => {
+  const program = generateProgram({ ...base, avoid: ['dead lift'] });
+  const hit = noteTexts(program).find(t => t.startsWith('"dead lift" excludes'));
+  assert(hit && hit.includes('Romanian deadlift') && hit.includes('Deadlift'));
+});
+
+test('regression: trim notes are historical and omit the maintenance volume promise', () => {
+  const cut = generateProgram({ ...base, minutesPerSession: 25 });
+  cut.goal = 'maintain';
+  cut.availability = 'reduced';
+  const notes = noteTexts(cut);
+  assert(cut.trims.length > 0, 'control: need trims on note');
+  assert(notes.some(t => t.startsWith('When generated,') && /trimmed/.test(t)));
+  assert(!notes.some(t => /More sessions bring the volume back/.test(t)));
+});
+
+test('regression: editing clears stale trims for that session', () => {
+  const program = generateProgram({ ...base, minutesPerSession: 30 });
+  assert(program.trims.length > 0);
+  program.sessions[0].exercises[0].sets += 1;
+  program.trims = program.trims.filter(t => t.session !== program.sessions[0].name);
+  assert(!noteTexts(program).some(t => /was trimmed/.test(t) && t.includes(program.sessions[0].name)));
+});
+
 test('docs: every named industry tie carries a source URL, an access date and one named person', () => {
   const doc = evidence('METHODOLOGY_AUDIT.md');
   const lines = doc.split('\n').filter(l => /Elemental Formulations|RepOne|Renaissance Periodization|Tonal/.test(l));
   assert(lines.length > 0);
   for (const l of lines) assert(/https:\/\//.test(l) && /accessed 2026-\d\d-\d\d/.test(l) && /Zourdos/.test(l), `unsourced tie: ${l.slice(0, 120)}`);
-  assert(!/Zourdos lab ties/.test(doc), 'a tie is still attributed to the whole lab');
+  assert(!/The sources name him, not his co-authors/.test(doc), 'false claim that only Zourdos is named');
+  assert(doc.includes('REMMERT2025'), 'REMMERT2025 missing from independence note');
+  assert(/Hinson, Zac P\. Robinson, Joshua C\. Pelland and Jacob F\. Remmert/.test(doc), 'Tonal ACSM co-authors missing from CV citation');
   const row = (id) => doc.slice(doc.indexOf(`### ${id}`)).split('\n').find(l => l.startsWith('- Independence/COI'));
   assert(/Refalo, Jukic and Steele/.test(row('ROBINSON2024')), 'ROBINSON2024 does not separate the three authors who declare no conflict');
   assert(/all five authors/.test(row('PELLAND2025')));

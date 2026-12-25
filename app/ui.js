@@ -10,6 +10,7 @@
   const settingsForm = document.getElementById('settings-form');
 
   let program = null;
+  let ignoreInput = false;
 
   // --- tiny DOM builder (no innerHTML with untrusted text) -----------------
   function h(tag, attrs, ...children) {
@@ -77,27 +78,40 @@
   // --- state helpers ---------------------------------------------------------
   function exerciseAt(si, ei) { return program.sessions[si].exercises[ei]; }
 
+  function dropTrimsForSession(si) {
+    if (!program?.trims?.length) return;
+    const name = program.sessions[si].name;
+    program.trims = program.trims.filter(t => t.session !== name);
+  }
+
   function clampInt(raw, lo, hi, fallback) {
     const n = parseInt(raw, 10);
     if (isNaN(n)) return fallback;
     return Math.min(hi, Math.max(lo, n));
   }
 
-  function applyPath(path, raw) {
+  function applyPath(path, raw, typing) {
     const parts = path.split('.');
     const kind = parts[0];
     if (kind === 's') {
-      const session = program.sessions[+parts[1]];
+      const si = +parts[1];
+      dropTrimsForSession(si);
+      const session = program.sessions[si];
       const f = parts[2];
       if (f === 'name') session.name = String(raw).slice(0, 80) || session.name;
     } else if (kind === 'e') {
+      dropTrimsForSession(+parts[1]);
       const ex = exerciseAt(+parts[1], +parts[2]);
       const f = parts[3];
       if (f === 'name') ex.name = String(raw).slice(0, 80) || ex.name;
       else if (f === 'sets') ex.sets = clampInt(raw, 1, 10, ex.sets);
       else if (f === 'repMin' || f === 'repMax') {
-        ex[f] = clampInt(raw, 1, 600, ex[f]);
-        if (ex.repMin > ex.repMax) { const t = ex.repMin; ex.repMin = ex.repMax; ex.repMax = t; }
+        const v = clampInt(raw, 1, 600, ex[f]);
+        const crossed = f === 'repMin' ? v > ex.repMax : v < ex.repMin;
+        // The 1 of a half-typed 15 crosses the other end, so wait for the finished number.
+        if (crossed && typing) return;
+        if (crossed) ex.repMin = ex.repMax = v;
+        else ex[f] = v;
       }
       else if (f === 'unit') ex.unit = raw === 'seconds' ? 'seconds' : 'reps';
       else if (f === 'pattern') ex.pattern = raw;
@@ -134,7 +148,7 @@
         h('h2', {}, 'No program yet'),
         h('p', {}, 'Choose a goal, a session count and the options above, then select ',
           h('strong', {}, 'Generate starter program'),
-          '. The generator allocates weekly sets inside the productive band, sets the default effort, and spreads sets across sessions. Everything stays editable afterwards, and the notes list flags any edit that leaves the evidence-based range.')));
+          '. With the default time budget the generator targets weekly sets inside the productive band; smaller budgets may trim work first. The notes list flags anything outside the evidence-based range after you edit.')));
       renderNotes([]);
       return;
     }
@@ -157,6 +171,35 @@
     }
   }
 
+  // After a keystroke: update what depends on the program, never the field being typed in.
+  function refreshTotals() {
+    appEl.querySelectorAll('.session').forEach((el, si) => {
+      const session = program.sessions[si];
+      el.setAttribute('aria-label', session.name);
+      el.querySelector('.session-meta').textContent = sessionMeta(session);
+      const pairLines = el.querySelector('.pair-lines');
+      if (pairLines) pairLines.replaceWith(renderSupersetLines(session));
+    });
+    appEl.querySelector('.summary').replaceWith(renderSummary());
+    renderNotes(ENGINE.audit(program));
+    saveLocal();
+  }
+
+  // Puts the stored values back into the fields of one session head or exercise.
+  function showStored(path) {
+    const [kind, si, ei] = path.split('.');
+    const item = kind === 's' ? program.sessions[+si] : exerciseAt(+si, +ei);
+    const prefix = path.slice(0, path.lastIndexOf('.') + 1);
+    appEl.querySelectorAll(`input[data-path^="${prefix}"]`).forEach(el => {
+      el.value = item[el.getAttribute('data-path').slice(prefix.length)];
+    });
+  }
+
+  function sessionMeta(session) {
+    const totalSets = session.exercises.reduce((a, e) => a + e.sets, 0);
+    return `≈ ${ENGINE.estimateSessionMinutes(session)} min · ${totalSets} sets (rough estimate)`;
+  }
+
   function renderProgramHeader() {
     const goalLabel = { hypertrophy: 'Hypertrophy', strength: 'Strength', endurance: 'Endurance', health: 'General health', maintain: 'Maintenance' }[program.goal] || program.goal;
     return h('div', { class: 'program-head' },
@@ -173,15 +216,12 @@
   }
 
   function renderSession(session, si) {
-    const totalSets = session.exercises.reduce((a, e) => a + e.sets, 0);
-    const minutes = ENGINE.estimateSessionMinutes(session);
-
     const head = h('div', { class: 'session-head' },
       h('h3', {}, h('input', {
         type: 'text', value: session.name, 'data-path': `s.${si}.name`,
         'aria-label': 'Session name', class: 'session-name'
       })),
-      h('p', { class: 'session-meta muted' }, `≈ ${minutes} min · ${totalSets} sets (rough estimate)`),
+      h('p', { class: 'session-meta muted' }, sessionMeta(session)),
       h('div', { class: 'row-actions' },
         moveBtn('up', `s.${si}`, 'Move session up'),
         moveBtn('down', `s.${si}`, 'Move session down'),
@@ -405,10 +445,13 @@
         msg.textContent = `That file was not imported, and nothing was changed. ${error}`;
         return;
       }
+      ignoreInput = true;
       program = data;
       msg.textContent = '';
       syncSettingsForm();
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       render();
+      ignoreInput = false;
     };
     reader.readAsText(file);
   }
@@ -453,18 +496,24 @@
   });
 
   appEl.addEventListener('input', (ev) => {
+    if (ignoreInput) return;
     const path = ev.target.getAttribute && ev.target.getAttribute('data-path');
     if (!path || !program) return;
-    applyPath(path, ev.target.value);
-    render();
+    const typing = ev.target.tagName === 'INPUT';
+    applyPath(path, ev.target.value, typing);
+    if (typing) refreshTotals();
+    else render();
   });
 
+  // Fires when an edited field loses focus: an empty or out-of-range entry is put right here.
   appEl.addEventListener('change', (ev) => {
+    if (ignoreInput) return;
     const path = ev.target.getAttribute && ev.target.getAttribute('data-path');
     if (!path || !program) return;
-    if (ev.target.type === 'checkbox') return;
     applyPath(path, ev.target.value);
-    render();
+    if (ev.target.tagName !== 'INPUT') { render(); return; }
+    showStored(path);
+    refreshTotals();
   });
 
   appEl.addEventListener('click', (ev) => {
@@ -474,18 +523,19 @@
     if (action === 'remove-session') {
       if (program.sessions.length === 1) { window.confirm('A program needs at least one session. Generate a new program instead if you want to start over.'); return; }
       if (window.confirm('Remove this session and its exercises?')) {
+        dropTrimsForSession(+btn.getAttribute('data-si'));
         program.sessions.splice(+btn.getAttribute('data-si'), 1);
         render();
       }
     } else if (action === 'remove-exercise') {
+      dropTrimsForSession(+btn.getAttribute('data-si'));
       program.sessions[+btn.getAttribute('data-si')].exercises.splice(+btn.getAttribute('data-ei'), 1);
       render();
     } else if (action === 'move-up' || action === 'move-down') {
       const dir = action === 'move-up' ? -1 : 1;
-      const target = btn.getAttribute('data-target');
-      const parts = target.split('.');
-      if (parts.length === 1) moveSession(+parts[0], dir);
-      else moveExercise(+parts[0], +parts[1], dir);
+      const parts = btn.getAttribute('data-target').split('.');
+      if (parts[0] === 's') moveSession(+parts[1], dir);
+      else if (parts[0] === 'e') moveExercise(+parts[1], +parts[2], dir);
     }
   });
 

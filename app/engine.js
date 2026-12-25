@@ -100,6 +100,7 @@ const EXERCISE_LIBRARY = [
   { id: 'latraise', name: 'Lateral raise', pattern: 'push', muscle: 'shoulders', synergists: [], compound: false, equipment: [['dumbbell'], ['bands'], ['machine']] },
   { id: 'pushdown', name: 'Triceps pushdown', pattern: 'push', muscle: 'triceps', synergists: [], compound: false, equipment: [['machine'], ['bands']] },
   { id: 'row', name: 'Barbell row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, equipment: [['barbell']] },
+  { id: 'dbrow', name: 'Dumbbell row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, equipment: [['dumbbell']] },
   { id: 'pulldown', name: 'Lat pulldown', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, equipment: [['machine'], ['bands']] },
   { id: 'csrow', name: 'Chest-supported row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, equipment: [['dumbbell', 'bench']] },
   { id: 'facepull', name: 'Face pull', pattern: 'pull', muscle: 'shoulders', synergists: [], compound: false, equipment: [['machine'], ['bands']] },
@@ -140,12 +141,28 @@ function words(text) {
     .map(w => w.replace(/ves$/, 'f').replace(/(ss|ch|sh|x)es$/, '$1').replace(/([^s])s$/, '$1'));
 }
 
-// Matches a pattern, an id, or an exercise name holding every word of the entry.
+function joinedName(text) {
+  return words(text).join('');
+}
+
+// Matches a pattern, an id, or a name. Entries of five or more letters also match
+// inside the joined exercise name, so "dead lift" hits Romanian deadlift too.
 function matchesAvoid(entry, e) {
-  const wanted = words(entry);
-  const name = words(e.name);
-  if (!wanted.length) return false;
-  return [patternOf(e), e.id, name.join('')].includes(wanted.join('')) || wanted.every(w => name.includes(w));
+  const trimmed = String(entry).trim();
+  if (!trimmed) return false;
+  const key = trimmed.toLowerCase();
+  if (key === patternOf(e) || key === e.id) return true;
+  const wanted = joinedName(entry);
+  const name = joinedName(e.name);
+  if (PATTERNS.includes(wanted) && patternOf(e) === wanted) return true;
+  if (wanted.length >= 5 && name.includes(wanted)) return true;
+  const wantedWords = words(entry);
+  const nameWords = words(e.name);
+  return wantedWords.length > 0 && wantedWords.every(w => nameWords.includes(w));
+}
+
+function exercisesExcludedBy(entry) {
+  return EXERCISE_LIBRARY.filter(e => matchesAvoid(entry, e)).map(e => e.name);
 }
 
 function isAvoided(settings, e) { return (settings.avoid || []).some(a => matchesAvoid(a, e)); }
@@ -165,7 +182,9 @@ function defaultReps(goal, compound) {
 function defaultRir(goal) { return RIR_DEFAULT[goal] ? RIR_DEFAULT[goal][0] : 2; }
 
 function makeExercise(entry, goal, overrides) {
-  const reps = defaultReps(goal, entry.compound);
+  let reps = defaultReps(goal, entry.compound);
+  // Bodyweight press when no loaded option exists; coaching heuristic, not brief-backed.
+  if (entry.id === 'pushup') reps = [8, 15];
   return Object.assign({
     name: entry.name, pattern: entry.pattern, muscle: entry.muscle,
     synergists: entry.synergists.slice(), compound: entry.compound,
@@ -334,10 +353,15 @@ function audit(program) {
   const cap = program.priorityMuscle ? PRIORITY_CAP : HARD_CAP;
   const softCap = program.priorityMuscle ? PRIORITY_CAP : SOFT_CAP;
 
-  // -- Avoid entries that removed nothing ----------------------------------
+  // -- Avoid list scope ----------------------------------------------------
   for (const entry of program.avoid || []) {
-    if (String(entry).trim() && !EXERCISE_LIBRARY.some(e => matchesAvoid(entry, e))) {
+    const text = String(entry).trim();
+    if (!text) continue;
+    const excluded = exercisesExcludedBy(entry);
+    if (!excluded.length) {
       notes.push({ level: 'flag', text: `"${entry}" on your avoid list matches no exercise or movement pattern here, so it removed nothing. Check the spelling, or remove the movement by hand.` });
+    } else {
+      notes.push({ level: 'info', text: `"${entry}" excludes ${excluded.join(', ')}.` });
     }
   }
 
@@ -359,10 +383,13 @@ function audit(program) {
         }
         continue;
       }
+      const trimReason = program.minutesPerSession != null && (program.trims || []).some(t => t.to === 0
+        && EXERCISE_LIBRARY.some(e => e.muscle === m && e.name === t.name));
+      const budgetClause = trimReason ? ` The ${program.minutesPerSession}-minute per-session budget left no room for more ${label.toLowerCase()} work.` : '';
       if (v < FLOOR_GROWTH) {
-        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is below the evidence-based floor of ${FLOOR_GROWTH} fractional sets for growth. The productive band is ${bandText}.` });
+        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is below the evidence-based floor of ${FLOOR_GROWTH} fractional sets for growth. The productive band is ${bandText}.${budgetClause}` });
       } else if (v < band[0]) {
-        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is below the productive band of ${bandText}.` });
+        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is below the productive band of ${bandText}.${budgetClause}` });
       } else if (v > cap) {
         notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week. Above ${fmtSets(cap)} sets the reviewed data have no supporting zone.` });
       } else if (v > softCap) {
@@ -414,10 +441,13 @@ function audit(program) {
   for (const name of new Set(trims.map(t => t.session))) {
     const cuts = trims.filter(t => t.session === name)
       .map(t => (t.to ? `${t.name} cut from ${t.from} sets to ${t.to}` : `${t.name} removed`));
-    notes.push({ level: 'info', text: `${name} was trimmed to fit your ${program.minutesPerSession}-minute budget: ${cuts.join(', ')}.` });
+    notes.push({ level: 'info', text: `When generated, ${name} was trimmed to fit your ${program.minutesPerSession}-minute budget: ${cuts.join(', ')}.` });
   }
   if (trims.length) {
-    notes.push({ level: 'info', text: 'Trims take isolation work before compound lifts, and extra sets before whole exercises. Every required movement pattern stays. More minutes or more sessions bring the volume back.' });
+    const more = maintain || reduced
+      ? 'Trims take isolation work before compound lifts, and extra sets before whole exercises.'
+      : 'Trims take isolation work before compound lifts, and extra sets before whole exercises. More minutes or more sessions bring the volume back.';
+    notes.push({ level: 'info', text: more });
   }
   if (program.minutesPerSession != null) {
     program.sessions.forEach(session => {
@@ -561,9 +591,14 @@ function requirePatternCoverage(lib) {
   }
 }
 
+function pushupOnlyIfNeeded(lib) {
+  const loadedPush = lib.some(e => e.pattern === 'push' && e.compound && e.id !== 'pushup');
+  return loadedPush ? lib.filter(e => e.id !== 'pushup') : lib;
+}
+
 function generateProgram(settings) {
   const n = clamp(settings.sessionsPerWeek, 1, 6);
-  const lib = EXERCISE_LIBRARY.filter(e => isOwned(settings, e) && !isAvoided(settings, e));
+  const lib = pushupOnlyIfNeeded(EXERCISE_LIBRARY.filter(e => isOwned(settings, e) && !isAvoided(settings, e)));
   requirePatternCoverage(lib);
   const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
   const sessions = onFloor ? floorSessions(settings, n, lib) : growthSessions(settings, n, lib);
@@ -604,7 +639,11 @@ function growthSessions(settings, n, lib) {
   sessions.forEach((session, si) => {
     for (const slot of [['push'], ['pull'], ['squat', 'hinge'], ['core']]) {
       const pool = lib.filter(e => slot.includes(patternOf(e)));
-      const compounds = pool.filter(e => e.compound);
+      let compounds = pool.filter(e => e.compound);
+      if (slot.includes('push')) {
+        const loaded = compounds.filter(e => e.id !== 'pushup');
+        if (loaded.length) compounds = loaded;
+      }
       const entry = (compounds.length ? compounds : pool)
         .sort((a, b) => left(b.muscle) - left(a.muscle) || leastUsed(a, b))[0];
       add(session, entry, clamp(Math.ceil(left(entry.muscle) / (n - si)), 1, 3));
@@ -707,6 +746,7 @@ function applyRecoveryWeek(program) {
     }
   }
   copy.availability = 'reduced';
+  copy.trims = [];
   return copy;
 }
 
@@ -798,6 +838,7 @@ function programError(data) {
 const ENGINE = {
   MUSCLES, PATTERNS, EXERCISE_LIBRARY,
   FLOOR_GROWTH, SOFT_CAP, HARD_CAP, PRIORITY_CAP,
+  REDUCED_FLOOR, REDUCED_FLOOR_OLDER,
   SESSION_MUSCLE_CAP, FAILURE_SPACING_HOURS,
   generateProgram, applyRecoveryWeek, fromLibrary,
   defaultReps, defaultRir,

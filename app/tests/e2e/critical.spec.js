@@ -167,8 +167,7 @@ test('a rejected import with a valid format tag leaves the program editable @cri
   await expect(weeklySets(page, 'chest')).toHaveText('11');
 });
 
-// App bug: an emptied field re-renders with its old value, so Backspace then 6 gives 56, clamped to 10.
-test.fixme('clearing a set count and typing a new one keeps the typed number @critical', async ({ page }) => {
+test('clearing a set count and typing a new one keeps the typed number @critical', async ({ page }) => {
   await page.goto('/');
   await importText(page, chestProgram());
   await sets(page).first().click();
@@ -176,6 +175,24 @@ test.fixme('clearing a set count and typing a new one keeps the typed number @cr
   await page.keyboard.press('Backspace');
   await page.keyboard.type('6');
   await expect(sets(page).first()).toHaveValue('6');
+});
+
+test('move session and exercise buttons reorder without errors @critical', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await page.goto('/');
+  await generate(page);
+  const sessionsBefore = await page.getByLabel('Session name').evaluateAll(els => els.map(e => e.value));
+  const firstSession = page.locator('.session').first();
+  const exercisesBefore = await firstSession.getByLabel('Exercise name').evaluateAll(els => els.map(e => e.value));
+  await firstSession.getByRole('button', { name: 'Move exercise down' }).first().click();
+  const exercisesAfter = await firstSession.getByLabel('Exercise name').evaluateAll(els => els.map(e => e.value));
+  expect(exercisesAfter[1]).toBe(exercisesBefore[0]);
+
+  await page.getByRole('button', { name: 'Move session down' }).first().click();
+  const sessionsAfter = await page.getByLabel('Session name').evaluateAll(els => els.map(e => e.value));
+  expect(sessionsAfter).toEqual([sessionsBefore[1], sessionsBefore[0], sessionsBefore[2]]);
+  expect(errors).toEqual([]);
 });
 
 test('a novice above the 8-12 set band sees a note @critical', async ({ page }) => {
