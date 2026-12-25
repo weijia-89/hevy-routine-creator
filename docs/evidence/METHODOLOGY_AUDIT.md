@@ -6,6 +6,14 @@ Scope: full rows for sources that back engine decision-rules (the load-bearing c
 
 Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, SOUSA2024, PELLAND2025) is load-bearing in three briefs (02, 03, 04). This is the run's largest shared-source cluster and is treated in ADVERSARIAL_REVIEW.md Pass 2; see the COI notes on the ROBINSON2024 and PELLAND2025 rows below.
 
+Industry ties of one author, Michael C. Zourdos (co-author of ROBINSON2024 and PELLAND2025). The sources name him, not his co-authors or the lab. Neither paper's declarations list these ties, and none of the sources says they funded either paper.
+
+- Zourdos, Elemental Formulations: listed on its Scientific Advisory Board. The page is marked 2020, so current status is not confirmed. Source: https://eformulations.co/pages/about-ef (accessed 2026-12-25).
+- Zourdos, RepOne Strength (velocity-based training products): called "our Science Advisor" in a company post dated 2023-12-20. Current status is not confirmed. Source: https://www.reponestrength.com/repone-blog/repone-connected-fitness-reinvented (accessed 2026-12-25).
+- Zourdos, MASS Research Review (subscription research review): listed on its team page. Source: https://massresearchreview.com/about-mass/ (accessed 2026-12-25).
+- Zourdos, Tonal Systems: principal investigator on a $120,000 grant for a drop-set study, October 2024 to October 2025. Source: his CV, https://old.fau.edu/science/departments/eshp/documents/michael-c-zourdos-cv-ada-2026.pdf (accessed 2026-12-25).
+- Zourdos, Renaissance Periodization: principal investigator on three grants of $6,000, $8,000 and $2,000, October 2022 to October 2025. Source: his CV, https://old.fau.edu/science/departments/eshp/documents/michael-c-zourdos-cv-ada-2026.pdf (accessed 2026-12-25).
+
 ## Full rows (decision-rule backing)
 
 ### ZHANG2025 — briefs 01 (central)
@@ -52,14 +60,14 @@ Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, SOUSA20
 - What it tests: Bayesian multilevel meta-regressions of weekly volume and frequency on hypertrophy and strength; fractional vs total vs direct set quantification.
 - Sample scope: 67 studies, 2,058 participants; frequency-hypertrophy model 35 studies/220 effects; frequency-strength model 66 studies/490 effects.
 - Methodology transparency: high. Verified this pass: journal version published online 2025-12-04, Sports Medicine vol 56:481-505 (2026), DOI 10.1007/s40279-025-02344-w, PMID 41343037, full text openly retrievable on Springer. Numbers in briefs 02 and 04 (0.24%/set volume slope, 0.32% [-0.14, 0.82] frequency-hypertrophy slope with 91.3% posterior, 3.27% [2.74, 3.84] frequency-strength slope with 100% posterior) match the retrieved full text exactly.
-- Independence/COI: verified 2026-12-24 (Phase 1 pass): no external funding declared in the paper; authors declare coaches-and-writers-in-the-fitness-industry status; Zourdos lab ties: Elemental Formulations scientific advisory board, RepOne advisor, MASS, project funding from Renaissance Periodization and Tonal. No confidence change to engine rules; never sole-support a magnitude on this cluster.
+- Independence/COI: verified against the paper's own declarations (https://link.springer.com/article/10.1007/s40279-025-02344-w, accessed 2026-12-25). Funding: "No funds, grants, or other support were received for the conduct of this study or the preparation of this article." Conflicts: the authors declare none specific to the article and note that all five authors (Pelland, Remmert, Robinson, Hinson and Zourdos) "are coaches and writers in the fitness industry." Zourdos's separate industry ties are listed under the independence note above. No confidence change to engine rules; never sole-support a magnitude on this cluster.
 - Registry-integrity action: the read-depth conflict (Discrepancy #3) is resolvable now — the journal body IS accessible, so lane 04's read:body claim is plausible and the row can be upgraded after the fixer reads the journal body and re-checks brief 02's verbatim quotes against the journal text (preprint wording may differ). **[folded back 2026-12-24]:** done — journal body read (open access, Sports Med 56:481-505); row upgraded to read:body; Discrepancy #3 closed; brief 02's verbatim quotes all re-verified against the published wording.
 
 ### ROBINSON2024 — brief 03 (central)
 - What it tests: meta-regressions of estimated RIR (proximity to failure) on strength and hypertrophy.
 - Sample scope: strength 243 effects / 55 studies; hypertrophy 140 effects / 26 studies.
 - Methodology transparency: verified this pass from the Abertay accepted manuscript: "This exploratory meta-analysis was performed without a systematic search and was not preregistered." Studies were assembled from prior meta-analyses plus author awareness. Brief 03 treats it as T1 without recording this limit. **[folded back 2026-12-24]:** caveat added to brief 03 at the 0-5 RIR quote and in the contested sub-claim weighting line.
-- Independence/COI: verified 2026-12-24 (Phase 1 pass): no external funding declared in the paper; authors declare coaches-and-writers-in-the-fitness-industry status; Zourdos lab ties: Elemental Formulations scientific advisory board, RepOne advisor, MASS, project funding from Renaissance Periodization and Tonal. No confidence change to engine rules; never sole-support a magnitude on this cluster.
+- Independence/COI: verified against the declarations the publisher deposited with Crossmark (https://crossmark.crossref.org/dialog/?doi=10.1007%2Fs40279-024-02069-2, accessed 2026-12-25). Funding: "No funds, grants, or other support was received for this study." Conflicts: Robinson, Pelland, Remmert and Zourdos "are all coaches and writers in the fitness industry"; Refalo, Jukic and Steele declare no conflicts of interest relevant to the review. Zourdos's separate industry ties are listed under the independence note above. No confidence change to engine rules; never sole-support a magnitude on this cluster.
 - Verdict: real and correctly quoted (β = -0.019 [-0.035, -0.004] verified verbatim), but the brief must carry the exploratory/non-preregistered caveat; it weakens the "authors suggest 0-5 RIR" recommendation more than brief 03 lets on.
 
 ### REFALO2022 / GRGIC2022a / REFALO2024 / CARROLL2019 — brief 03
