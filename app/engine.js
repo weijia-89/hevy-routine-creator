@@ -383,8 +383,8 @@ function audit(program) {
         }
         continue;
       }
-      const trimReason = program.minutesPerSession != null && (program.trims || []).some(t => t.to === 0
-        && EXERCISE_LIBRARY.some(e => e.muscle === m && e.name === t.name));
+      const trimReason = program.minutesPerSession != null && (program.trims || []).some(t =>
+        EXERCISE_LIBRARY.some(e => e.muscle === m && e.name === t.name));
       const budgetClause = trimReason ? ` The ${program.minutesPerSession}-minute per-session budget left no room for more ${label.toLowerCase()} work.` : '';
       if (v < FLOOR_GROWTH) {
         notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is below the evidence-based floor of ${FLOOR_GROWTH} fractional sets for growth. The productive band is ${bandText}.${budgetClause}` });

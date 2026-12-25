@@ -338,6 +338,18 @@ test('a muscle with zero weekly sets is named with the reason it is empty', () =
   assert(/no exercise in this program/i.test(noteFor(edited, 'Calves').text), 'no reason after a manual removal');
 });
 
+test('a 60-minute trim names the budget on flags for muscles whose sets were cut', () => {
+  const program = generateProgram({ ...base, equipment: FULL, minutesPerSession: 60 });
+  assert(program.trims.some(t => t.name === 'Calf raise' && t.to > 0), 'control: calf raise should be cut, not removed');
+  assert(program.trims.some(t => t.name === 'Triceps pushdown' && t.to > 0), 'control: pushdown should be cut, not removed');
+  const flags = audit(program).filter(n => n.level === 'flag');
+  for (const label of ['Triceps', 'Calves']) {
+    const note = flags.find(n => n.text.startsWith(`${label}:`));
+    assert(note, `${label} flag missing`);
+    assert(/60-minute/.test(note.text) && /budget/.test(note.text), `${label} flag omits the budget: ${note.text}`);
+  }
+});
+
 // --- above the weekly band ---------------------------------------------------
 
 // Weekly chest sets spread over enough sessions to stay under the per-session cap.
