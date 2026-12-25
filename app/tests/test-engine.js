@@ -143,14 +143,22 @@ function openPage(stored, adherenceStored) {
     getItem: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
     setItem: (k, v) => { store[k] = String(v); }
   };
-  new Function('document', 'localStorage', 'window', engineSrc + '\n' + uiSrc)(document, localStorage, { confirm: () => true });
+  function FakeFileReader() { this.result = ''; this.onload = null; }
+  FakeFileReader.prototype.readAsText = function (file) {
+    this.result = file && file.text != null ? String(file.text) : '';
+    if (this.onload) this.onload();
+  };
+  new Function('document', 'localStorage', 'window', 'FileReader', engineSrc + '\n' + uiSrc)(
+    document, localStorage, { confirm: () => true }, FakeFileReader);
   return {
     control: (selector) => all(selector)[0],
     choose: (name, value) => all(`input[name="${name}"]`).forEach(c => { c.checked = c.attrs.value === value; }),
     generate: () => byId['generate-btn'].on.click(),
     click: (id) => byId[id] && byId[id].on.click && byId[id].on.click(),
+    importProgram: (text) => byId['import-file'].on.change({ target: { files: [{ text }] } }),
     saved: () => JSON.parse(store['hevy-routine-designer:program'] || 'null'),
     adherence: () => JSON.parse(store['hevy-routine-designer:adherence'] || 'null'),
+    localStorage,
     store,
     text: (id) => byId[id].textContent
   };
@@ -1333,6 +1341,25 @@ test('parseAdherence accepts a stored record and returns empty on junk', () => {
   assert.deepEqual(ENGINE.parseAdherence(null).marks, []);
 });
 
+test('parseAdherence drops marks whose slot is above the cap', () => {
+  const stored = JSON.stringify(marksOf([[0, 'complete'], [5000000, 'complete']]));
+  assert.deepEqual(ENGINE.parseAdherence(stored).marks, [{ slot: 0, status: 'complete' }]);
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(stored, program);
+  assert.equal(summary.completedCount, 1);
+  assert.equal(summary.nextSlot, 1);
+});
+
+test('completion rate window uses the current program session count', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  program.sessions.pop();
+  const pairs = [];
+  for (let slot = 0; slot < 15; slot++) pairs.push([slot, 'complete']);
+  const summary = ENGINE.adherenceSummary(marksOf(pairs), program);
+  assert.equal(summary.windowPlanned, 8);
+  assert.equal(summary.windowCompleted, 8);
+});
+
 test('old program files still load after adherence helpers exist', () => {
   const old = generateProgram(base);
   for (const key of ['equipment', 'avoid', 'minutesPerSession', 'trims']) delete old[key];
@@ -1346,8 +1373,36 @@ test('UI: generate and import keep existing adherence marks', () => {
   page.generate();
   assert.deepEqual(page.adherence().marks, rec.marks);
   assert.equal(page.adherence().intention, rec.intention);
-  page.generate();
+  const imported = generateProgram({ ...base, sessionsPerWeek: 2, equipment: FULL, name: 'Imported program' });
+  page.importProgram(JSON.stringify(imported));
+  assert.equal(page.saved().name, 'Imported program');
   assert.deepEqual(page.adherence().marks, rec.marks);
+  assert.equal(page.adherence().intention, rec.intention);
+});
+
+test('UI: generating a different session count starts the next session name on the new program', () => {
+  const page = openPage();
+  page.generate();
+  for (let i = 0; i < 4; i++) page.click('mark-complete-btn');
+  assert.equal(page.text('adherence-next'), 'Next planned session: Session 2');
+  assert.equal(page.adherence().marks.length, 4);
+  page.control('#set-sessions').value = '6';
+  page.generate();
+  assert.equal(page.saved().sessions.length, 6);
+  assert.equal(page.adherence().marks.length, 4);
+  assert.equal(page.text('adherence-next'), 'Next planned session: Session 1');
+});
+
+test('UI: adherence save failure shows the local storage status line', () => {
+  const page = openPage();
+  page.generate();
+  const orig = page.localStorage.setItem.bind(page.localStorage);
+  page.localStorage.setItem = (k, v) => {
+    if (k === ADHERENCE_KEY) throw new Error('quota');
+    orig(k, v);
+  };
+  page.click('mark-complete-btn');
+  assert.equal(page.text('save-status'), 'Local storage unavailable in this browser.');
 });
 
 test('UI: a stored if-then plan reappears after the page opens', () => {

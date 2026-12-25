@@ -117,8 +117,9 @@ spreadsheet.
 Goal: coach the person, not just the program. Most training plans fail on
 adherence, not on set schemes.
 
-1. Self-monitoring surfaces: streaks, volume charts, session-completion
-   rate pulled from Hevy. Self-monitoring is the best-supported adherence
+1. Self-monitoring surfaces: streaks, planned-volume charts, and
+   session-completion rate from local session marks. Hevy pull of those
+   surfaces is deferred. Self-monitoring is the best-supported adherence
    tool in the Phase 0 list. `[consensus]`
 2. Implementation intentions: the user writes "after X, I train", and the
    app anchors reminders to that cue. `[emerging-to-consensus]`

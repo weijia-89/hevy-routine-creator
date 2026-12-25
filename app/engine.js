@@ -1120,9 +1120,10 @@ const ADHERENCE_FORMAT = 'hevy-routine-adherence/1';
 const RETURN_LINE = 'The next session is the one that counts.';
 const COMPLETION_WEEKS = 4;
 const WINDOW_LABEL = 'last 4 weeks of planned sessions';
+const MAX_ADHERENCE_SLOT = 4000;
 
 function emptyAdherence() {
-  return { format: ADHERENCE_FORMAT, marks: [], intention: '' };
+  return { format: ADHERENCE_FORMAT, marks: [], intention: '', origin: 0 };
 }
 
 function parseAdherence(raw) {
@@ -1133,21 +1134,23 @@ function parseAdherence(raw) {
   }
   if (!data || typeof data !== 'object') return emptyAdherence();
   const marks = Array.isArray(data.marks)
-    ? data.marks.filter(m => m && Number.isInteger(m.slot) && m.slot >= 0 && (m.status === 'complete' || m.status === 'missed'))
+    ? data.marks.filter(m => m && Number.isInteger(m.slot) && m.slot >= 0 && m.slot <= MAX_ADHERENCE_SLOT && (m.status === 'complete' || m.status === 'missed'))
       .map(m => ({ slot: m.slot, status: m.status }))
     : [];
   marks.sort((a, b) => a.slot - b.slot);
+  const origin = Number.isInteger(data.origin) && data.origin >= 0 && data.origin <= MAX_ADHERENCE_SLOT ? data.origin : 0;
   return {
     format: ADHERENCE_FORMAT,
     marks,
-    intention: typeof data.intention === 'string' ? data.intention : ''
+    intention: typeof data.intention === 'string' ? data.intention : '',
+    origin
   };
 }
 
 function markSession(adherence, slot, status) {
   const rec = parseAdherence(adherence);
   const n = Number(slot);
-  if (!Number.isInteger(n) || n < 0) return rec;
+  if (!Number.isInteger(n) || n < 0 || n > MAX_ADHERENCE_SLOT) return rec;
   if (status !== 'complete' && status !== 'missed') return rec;
   rec.marks = rec.marks.filter(m => m.slot !== n);
   rec.marks.push({ slot: n, status });
@@ -1191,8 +1194,8 @@ function streakFromOutcomes(outcomes) {
 }
 
 function sessionsPerWeekOf(program) {
-  if (program && Number.isInteger(program.sessionsPerWeek) && program.sessionsPerWeek > 0) return program.sessionsPerWeek;
   if (program && Array.isArray(program.sessions) && program.sessions.length) return program.sessions.length;
+  if (program && Number.isInteger(program.sessionsPerWeek) && program.sessionsPerWeek > 0) return program.sessionsPerWeek;
   return 3;
 }
 

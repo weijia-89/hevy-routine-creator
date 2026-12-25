@@ -162,7 +162,14 @@
   function saveAdherence() {
     try {
       localStorage.setItem(ADHERENCE_KEY, JSON.stringify(adherence));
-    } catch (e) { /* program save already reports storage failure */ }
+    } catch (e) {
+      document.getElementById('save-status').textContent = 'Local storage unavailable in this browser.';
+    }
+  }
+
+  function bindAdherenceToProgram() {
+    adherence = ENGINE.parseAdherence(adherence);
+    adherence.origin = ENGINE.adherenceSummary(adherence, program).nextSlot;
   }
 
   function fillPreset(id) {
@@ -176,8 +183,10 @@
 
   function nextSessionLabel() {
     if (!program) return '';
-    const slot = ENGINE.adherenceSummary(adherence, program).nextSlot;
-    const session = program.sessions[slot % program.sessions.length];
+    const rec = ENGINE.parseAdherence(adherence);
+    const slot = ENGINE.adherenceSummary(rec, program).nextSlot;
+    const origin = rec.origin || 0;
+    const session = program.sessions[Math.max(0, slot - origin) % program.sessions.length];
     return session ? session.name : '';
   }
 
@@ -574,6 +583,7 @@
       }
       ignoreInput = true;
       program = data;
+      bindAdherenceToProgram();
       msg.textContent = '';
       syncSettingsForm();
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -629,6 +639,7 @@
       msg.textContent = err.message;
       return;
     }
+    bindAdherenceToProgram();
     msg.textContent = '';
     syncSettingsForm();
     render();
