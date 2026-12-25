@@ -2,13 +2,13 @@
 
 /* Offline tests for the program engine, the settings UI and the evidence notes.
    node:assert/strict only, zero dependencies, zero network, deterministic.
-   Run: node app/test-engine.js */
+   Run: node app/tests/test-engine.js */
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const here = __dirname;
+const here = path.join(__dirname, '..');
 const read = (...parts) => fs.readFileSync(path.join(here, ...parts), 'utf8');
 const evidence = (file) => read('..', 'docs', 'evidence', file);
 const engineSrc = read('engine.js');

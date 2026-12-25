@@ -1,6 +1,6 @@
 # Tests
 
-- `app/test-engine.js`: engine rules, no browser. Run `node app/test-engine.js`.
+- `app/tests/test-engine.js`: engine rules, no browser. Run `node app/tests/test-engine.js`.
 - `app/tests/e2e/`: Playwright browser tests. The config starts its own local server and needs no network.
 
 ## Run the browser tests
