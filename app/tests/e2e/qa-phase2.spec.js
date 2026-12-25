@@ -154,6 +154,28 @@ test('training past target RIR holds load and writes a log row', async ({ page }
   await expect(page.locator('.progression-log')).toContainText(/trained past the target RIR/i);
 });
 
+test('default generate fatigue with no load or last reps changes nothing', async ({ page }) => {
+  await generate(page);
+  const before = await saved(page);
+  await page.locator('#fatigue-btn').click();
+  await expect(page.locator('#progression-msg')).toContainText(/Nothing was eased/);
+  await expect(page.locator('#progression-msg')).not.toContainText(/Fatigue ease applied/);
+  await expect(page.locator('.progression-log li')).toHaveCount(0);
+  const after = await saved(page);
+  expect(after.sessions).toEqual(before.sessions);
+  expect(after.progressionLog || []).toEqual([]);
+});
+
+test('default generate missed-week with no load or last reps changes nothing', async ({ page }) => {
+  await generate(page);
+  const before = await saved(page);
+  await page.locator('#missed-week-btn').click();
+  await expect(page.locator('#progression-msg')).toContainText(/Nothing was eased/);
+  await expect(page.locator('#progression-msg')).not.toContainText(/Missed-week return applied/);
+  await expect(page.locator('.progression-log li')).toHaveCount(0);
+  expect((await saved(page)).sessions).toEqual(before.sessions);
+});
+
 test('fatigue eases the next session one load step and logs brief 05', async ({ page }) => {
   await generate(page);
   await field(page, 'Load').fill('60');

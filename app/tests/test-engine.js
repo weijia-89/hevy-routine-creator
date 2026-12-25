@@ -1019,7 +1019,7 @@ test('fatigue eases the next session one step and logs brief 05', () => {
   const noData = ENGINE.applyFatigueEase(liftProgram({}));
   assert.equal(firstEx(noData).load, undefined);
   assert.equal(firstEx(noData).nextReps, undefined);
-  assert(logRows(noData).length > 0);
+  assert.equal(logRows(noData).length, 0);
 });
 
 test('two-session drop eases load one step without a deload week', () => {
@@ -1181,6 +1181,30 @@ test('load add waits for last RIR', () => {
   assert.notDeepEqual(firstEx(after).nextReps, [6, 6, 6]);
   assert(logRows(after).some(r => /last RIR/i.test(r.reason)));
   assert(!logRows(after).some(r => /at or easier than the target RIR/i.test(r.reason)));
+});
+
+test('fatigue and missed-week without load or last reps change nothing', () => {
+  const generated = generateProgram({ ...base, equipment: FULL });
+  const before = structuredClone(generated);
+  const fatigued = ENGINE.applyFatigueEase(generated);
+  assert.deepEqual(fatigued.sessions, before.sessions);
+  assert.deepEqual(fatigued.progressionLog || [], before.progressionLog || []);
+  const missed = ENGINE.applyMissedWeek(fatigued, 2);
+  assert.deepEqual(missed.sessions, before.sessions);
+  assert.deepEqual(missed.progressionLog || [], before.progressionLog || []);
+});
+
+test('an ease never raises a zero last-rep target', () => {
+  const after = ENGINE.applyFatigueEase(liftProgram({ lastReps: [0, 0, 0] }));
+  assert.equal(firstEx(after).load, undefined);
+  const next = firstEx(after).nextReps || [0, 0, 0];
+  assert(next.every((n, i) => n <= [0, 0, 0][i]), String(next));
+  assert.notDeepEqual(next, [1, 1, 1]);
+  const mixed = ENGINE.applyMissedWeek(liftProgram({ lastReps: [0, 1, 2] }), 1);
+  const eased = firstEx(mixed).nextReps;
+  assert(eased[0] <= 0, String(eased));
+  assert(eased[1] <= 1, String(eased));
+  assert(eased[2] <= 2, String(eased));
 });
 
 let pass = 0;

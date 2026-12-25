@@ -566,7 +566,13 @@
   document.getElementById('fatigue-btn').addEventListener('click', () => {
     if (!program) return;
     if (!window.confirm('Ease the next session by one load step for user-declared fatigue? This follows brief 05. Persistent exhaustion or illness routes to a qualified professional.')) return;
+    const before = JSON.stringify({ log: program.progressionLog || [], sessions: program.sessions });
     program = ENGINE.applyFatigueEase(program);
+    if (JSON.stringify({ log: program.progressionLog || [], sessions: program.sessions }) === before) {
+      setProgressionMsg('Nothing was eased. Enter a load and load step, or one last-session rep value per working set.');
+      render();
+      return;
+    }
     setProgressionMsg('Fatigue ease applied. The log lists every change and why.');
     render();
   });
@@ -594,7 +600,13 @@
     if (!program) return;
     const weeks = parseInt(document.getElementById('missed-weeks').value, 10);
     if (!window.confirm('Resume the same routine with load backed off one step for the first session back? This follows brief 05 for 1 to 3 user-declared weeks off. Brief 07 says under 3 weeks, resume with no program change; this action follows brief 05.')) return;
+    const before = JSON.stringify({ log: program.progressionLog || [], sessions: program.sessions });
     program = ENGINE.applyMissedWeek(program, weeks);
+    if (JSON.stringify({ log: program.progressionLog || [], sessions: program.sessions }) === before) {
+      setProgressionMsg('Nothing was eased. Enter a load and load step, or one last-session rep value per working set.');
+      render();
+      return;
+    }
     setProgressionMsg('Missed-week return applied. The log lists every change and why.');
     render();
   });

@@ -874,7 +874,9 @@ function sessionDropped(ex) {
   return sameReps(last, prev) && hasNumber(ex.lastLoad) && hasNumber(ex.prevLoad) && ex.lastLoad < ex.prevLoad;
 }
 
-function easeReps(reps) { return reps.map(n => Math.max(1, n - 1)); }
+function easeReps(reps) { return reps.map(n => Math.max(0, Math.min(n, n - 1))); }
+
+function canEase(ex) { return hasLoadStep(ex) || !!lastRepList(ex); }
 
 // Brief 05 rule 3: user-initiated recovery week. Halve set counts, keep
 // loads (reps) and RIR, never delete training entirely.
@@ -955,6 +957,7 @@ function applyProgression(program) {
 }
 
 function easeExercise(copy, ex, reason, brief) {
+  if (!canEase(ex)) return;
   const rirFrom = ex.rir;
   if (clampRir(copy, ex)) logRirClamp(copy, ex, rirFrom);
   if (hasLoadStep(ex)) {
@@ -964,16 +967,10 @@ function easeExercise(copy, ex, reason, brief) {
     return;
   }
   const last = lastRepList(ex);
-  if (last) {
-    const from = ex.nextReps || last;
-    ex.nextReps = easeReps(from);
-    logRow(copy, ex.name, 'nextReps', from, ex.nextReps,
-      reason + ' No load is stored, so the next rep target eases by one and no load number is invented.',
-      brief);
-    return;
-  }
-  logRow(copy, ex.name, 'load', ex.load ?? null, ex.load ?? null,
-    reason + ' No load and no last-session reps are stored, so the prescription is copied and no load number is invented.',
+  const from = Array.isArray(ex.nextReps) && ex.nextReps.length === ex.sets ? ex.nextReps : last;
+  ex.nextReps = easeReps(from);
+  logRow(copy, ex.name, 'nextReps', from, ex.nextReps,
+    reason + ' No load is stored, so the next rep target eases by one and no load number is invented.',
     brief);
 }
 
@@ -1088,7 +1085,7 @@ const EXERCISE_FIELDS = [
   ['lastLoad', optional(Number.isFinite), 'a number'],
   ['prevReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
   ['prevLoad', optional(Number.isFinite), 'a number'],
-  ['nextReps', optional(isListOf(isWhole(1, 600))), 'a list of whole numbers from 1 to 600'],
+  ['nextReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
   ['appliedFrom', optional(isText), 'text']
 ];
 

@@ -271,6 +271,19 @@ test('user can add Front plank from the library @critical', async ({ page }) => 
   expect(await exerciseNames(page)).toContain('Front plank');
 });
 
+test('default generate fatigue with no load or last reps changes nothing @critical', async ({ page }) => {
+  await page.goto('/');
+  await generate(page);
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
+  await page.locator('#fatigue-btn').click();
+  await expect(page.locator('#progression-msg')).toContainText(/Nothing was eased/);
+  await expect(page.locator('#progression-msg')).not.toContainText(/Fatigue ease applied/);
+  await expect(page.locator('.progression-log li')).toHaveCount(0);
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
+  expect(after.sessions).toEqual(before.sessions);
+  expect(after.progressionLog || []).toEqual([]);
+});
+
 test('apply progression after last-session reps at the top of the range writes a log row @critical', async ({ page }) => {
   await page.goto('/');
   await generate(page);
