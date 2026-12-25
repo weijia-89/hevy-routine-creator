@@ -217,10 +217,10 @@
 
   function renderSession(session, si) {
     const head = h('div', { class: 'session-head' },
-      h('h3', {}, h('input', {
+      h('h3', {}, h('label', {}, 'Session name', h('input', {
         type: 'text', value: session.name, 'data-path': `s.${si}.name`,
         'aria-label': 'Session name', class: 'session-name'
-      })),
+      }))),
       h('p', { class: 'session-meta muted' }, sessionMeta(session)),
       h('div', { class: 'row-actions' },
         moveBtn('up', `s.${si}`, 'Move session up'),
@@ -263,7 +263,7 @@
 
     return h('div', { class: 'ex' },
       h('div', { class: 'ex-top' },
-        h('input', { type: 'text', value: ex.name, 'data-path': `${p}.name`, 'aria-label': 'Exercise name', class: 'ex-name' }),
+        h('label', {}, 'Exercise name', h('input', { type: 'text', value: ex.name, 'data-path': `${p}.name`, 'aria-label': 'Exercise name', class: 'ex-name' })),
         h('div', { class: 'row-actions' },
           moveBtn('up', p, 'Move exercise up'),
           moveBtn('down', p, 'Move exercise down'),

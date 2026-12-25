@@ -67,3 +67,42 @@ test('a budget that cannot fit names the session and the shortfall', async ({ pa
   await expect(page.locator('#generate-msg')).toContainText(/Raise the minutes per session/);
   expect(await page.getByLabel('Session name').evaluateAll(els => els.map(e => e.value))).toEqual(before);
 });
+
+const relLuminance = (r, g, b) => {
+  const lin = c => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+};
+
+const contrastRatio = (a, b) => {
+  const [hi, lo] = [relLuminance(...a), relLuminance(...b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+const parseRgb = value => {
+  const m = String(value).match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+  if (!m) throw new Error('expected rgb color, got ' + value);
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+};
+
+test('on a 375px viewport each move button is at least 44 by 44', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await generate(page);
+
+  const buttons = page.getByRole('button', { name: /Move (session|exercise) (up|down)/ });
+  const count = await buttons.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    const box = await buttons.nth(i).boundingBox();
+    expect(box, 'move button ' + i + ' has a box').toBeTruthy();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+});
+
+test('the minutes field border contrast against white is at least 3:1', async ({ page }) => {
+  const border = await page.locator('#set-minutes').evaluate(el => getComputedStyle(el).borderTopColor);
+  expect(contrastRatio(parseRgb(border), [255, 255, 255])).toBeGreaterThanOrEqual(3);
+});
