@@ -140,10 +140,43 @@
     loads and effort; it never removes training entirely.</p>
     <p>After 1&ndash;3 weeks off, resume the same routine and back the load off one
     step for the first session back. Longer breaks call for a re-progression ramp,
-    not a rebuild.</p>
+    not a rebuild. Brief 07 says under 3 consecutive weeks of reduced or zero
+    training, resume with no program change. This designer follows brief 05 on
+    that return, because the live rest copy already does. The brief 07 line stays
+    noted here as a conflict.</p>
+    <p>Fatigue or a two-session drop can ease the next session by one load step.
+    Persistent exhaustion or illness routes to a qualified professional.
+    Persistent or worsening symptoms route to a qualified professional; the engine never assesses injuries.</p>
     <div class="btn-row">
       <button type="button" id="recovery-btn" class="btn">Apply recovery week (halve sets)</button>
     </div>
+    <label for="missed-weeks">Weeks off (1 to 3, user-declared)</label>
+    <select id="missed-weeks">
+      <option value="1">1</option>
+      <option value="2" selected>2</option>
+      <option value="3">3</option>
+    </select>
+    <div class="btn-row">
+      <button type="button" id="missed-week-btn" class="btn">Apply missed-week return</button>
+      <button type="button" id="fatigue-btn" class="btn">Ease next session for fatigue</button>
+      <button type="button" id="drop-btn" class="btn">Ease next session for a two-session drop</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="progression-heading">
+    <h2 id="progression-heading">Progression</h2>
+    <p>Double progression is the default scheme: add reps up to the top of the
+    range, then add load. This app has no Hevy session log. Enter last-session
+    reps to apply the scheme. Empty last-session data changes nothing.</p>
+    <p>Effort stays at the brief 03 default for the goal. Failure stays opt-in.
+    Seconds-unit exercises use the same range rule on the stored numbers.
+    Load and load step are numbers you type; the engine never invents a
+    kilogram or pound value. If load is empty, a rest action may ease reps
+    only when last-session reps exist.</p>
+    <div class="btn-row">
+      <button type="button" id="apply-progression-btn" class="btn btn-primary">Apply progression</button>
+    </div>
+    <p id="progression-msg" class="muted" role="status"></p>
   </section>
 
   <section aria-labelledby="files-heading">

@@ -31,6 +31,8 @@ Program file format: hevy-routine-program/1
   "avoid": ["Barbell row", ...],     // movement names, ids or patterns excluded from generation
   "minutesPerSession": 65,           // per-session limit on the rough estimate; null means no limit
   "trims": [{ "session": "Session 1", "name": "Crunch", "from": 3, "to": 1 }],  // what the limit cut; to 0 = removed
+  "scheme": "double-progression",    // optional; default scheme when present
+  "progressionLog": [{ "exercise": "Barbell bench press", "field": "load", "from": 60, "to": 62.5, "reason": "...", "brief": "roadmap" }],
   "sessions": [
     {
       "name": "Session 1",
@@ -46,7 +48,15 @@ Program file format: hevy-routine-program/1
           "repMin": 1, "repMax": 30,        // reps, or seconds when unit is "seconds"
           "unit": "reps" | "seconds",
           "rir": 0-5,                        // 0 = failure, opt-in only
-          "pair": null | "A" | "B" | "C"     // same letter in one session = superset
+          "pair": null | "A" | "B" | "C",    // same letter in one session = superset
+          "load": 60,                        // optional; user-typed number, never invented
+          "loadStep": 2.5,                   // optional; user-typed step
+          "lastReps": [10, 10, 9],           // optional last completed reps or seconds per set
+          "lastRir": 1,                      // optional last-session RIR
+          "lastLoad": 60,                    // optional last-session load
+          "prevReps": [9, 9, 9],             // optional previous session reps, for a two-session drop
+          "prevLoad": 60,                    // optional previous session load
+          "nextReps": [6, 6, 6]              // optional next-session rep or second targets
         }
       ]
     }
@@ -585,7 +595,8 @@ function whyThisProgram(program) {
   out.push(`Effort (brief 03): working sets default to ${dLo}-${dHi} RIR. Failure (0 RIR) is an explicit opt-in, kept occasional, and never on the same movement pattern within about ${FAILURE_SPACING_HOURS} hours.`);
   out.push(`Frequency (brief 04): treated as scheduling only. The weekly set budget is spread across sessions (default two per muscle, at most ${SESSION_MUSCLE_CAP} hard sets per muscle per session); the spread itself carries no growth claim.`);
   out.push('Supersets (brief 01): straight sets are the default. Superset pairs are agonist-antagonist only (push with pull, squat with hinge); matched-volume trials show equal hypertrophy with about one-third to one-half less session time (36% in the matched trial).');
-  out.push('Rest (brief 05): no scheduled deloads. Trials show no adaptive benefit from planned deload weeks at tested volumes; rest stays user-initiated through the recovery-week action, which halves sets and keeps loads.');
+  out.push('Progression: double progression is the default scheme. Add reps up to the top of the stored range, then add load and return toward the bottom of the range. This app has no Hevy session log; enter last-session reps to apply the scheme. Empty last-session data changes nothing.');
+  out.push('Rest (brief 05): no scheduled deloads. Trials show no adaptive benefit from planned deload weeks at tested volumes; rest stays user-initiated through the recovery-week action, which halves sets and keeps loads. After 1 to 3 weeks off, resume the same routine with load backed off one step for the first session back. Brief 07 says under 3 consecutive weeks of reduced or zero training, resume with no program change; this designer follows brief 05 on that return. Fatigue or a two-session drop can ease the next session by one load step. Persistent exhaustion or illness routes to a qualified professional.');
   const used = new Set((program.sessions || []).flatMap(s => (s.exercises || []).map(e => e.name)));
   const usesBrief = ids => EXERCISE_LIBRARY.some(e => ids.includes(e.id) && used.has(e.name));
   if (usesBrief(BRIEF_08_IDS)) {
@@ -801,17 +812,162 @@ function floorSessions(settings, n, lib) {
   });
 }
 
+function cloneProgram(program) { return JSON.parse(JSON.stringify(program)); }
+
+function ensureLog(program) {
+  if (!Array.isArray(program.progressionLog)) program.progressionLog = [];
+}
+
+function logRow(program, exercise, field, from, to, reason, brief) {
+  ensureLog(program);
+  program.progressionLog.push({ exercise, field, from, to, reason, brief });
+}
+
+function roundLoad(n) { return Math.round(n * 1000) / 1000; }
+
+function hasNumber(v) { return typeof v === 'number' && Number.isFinite(v); }
+
+function hasLoadStep(ex) { return hasNumber(ex.load) && hasNumber(ex.loadStep) && ex.loadStep > 0; }
+
+function keepRir(program, ex) {
+  if (ex.rir === 0 && program.failureOptIn) return;
+  if (!Number.isInteger(ex.rir) || ex.rir < 1) ex.rir = 1;
+}
+
+function lastRepList(ex) {
+  if (!Array.isArray(ex.lastReps) || !ex.lastReps.length) return null;
+  if (!ex.lastReps.every(n => Number.isInteger(n) && n >= 0 && n <= 600)) return null;
+  const out = [];
+  for (let i = 0; i < ex.sets; i++) out.push(ex.lastReps[Math.min(i, ex.lastReps.length - 1)]);
+  return out;
+}
+
+function easeReps(reps) { return reps.map(n => Math.max(1, n - 1)); }
+
 // Brief 05 rule 3: user-initiated recovery week. Halve set counts, keep
 // loads (reps) and RIR, never delete training entirely.
 function applyRecoveryWeek(program) {
-  const copy = JSON.parse(JSON.stringify(program));
+  const copy = cloneProgram(program);
   for (const session of copy.sessions) {
     for (const ex of session.exercises) {
+      const from = ex.sets;
       ex.sets = Math.max(1, Math.ceil(ex.sets / 2));
+      logRow(copy, ex.name, 'sets', from, ex.sets,
+        'Recovery week halves sets and keeps loads and effort (brief 05). Rest stays user-initiated.', '05');
     }
   }
   copy.availability = 'reduced';
   copy.trims = [];
+  return copy;
+}
+
+function applyProgression(program) {
+  const copy = cloneProgram(program);
+  for (const session of copy.sessions) {
+    for (const ex of session.exercises) {
+      keepRir(copy, ex);
+      const last = lastRepList(ex);
+      if (!last) continue;
+      const pastTarget = hasNumber(ex.lastRir) && ex.lastRir < ex.rir;
+      if (pastTarget) {
+        logRow(copy, ex.name, 'rir', ex.rir, ex.rir,
+          'Last RIR was closer to failure than the target. The RIR target stays, load is not added, and the log records that the lifter trained past the target RIR (brief 03).',
+          '03');
+      }
+      const allTop = last.every(n => n >= ex.repMax);
+      if (allTop) {
+        if (pastTarget) continue;
+        if (hasLoadStep(ex)) {
+          const from = ex.load;
+          ex.load = roundLoad(ex.load + ex.loadStep);
+          const fromReps = ex.nextReps || last;
+          ex.nextReps = Array(ex.sets).fill(ex.repMin);
+          logRow(copy, ex.name, 'load', from, ex.load,
+            'Every working set reached the top of the range at or easier than the target RIR. Double progression adds one load step and returns the next target to the bottom of the range.',
+            'roadmap');
+          logRow(copy, ex.name, 'nextReps', fromReps, ex.nextReps,
+            'After the load step, the next rep target returns to the bottom of the stored range.',
+            'roadmap');
+        } else {
+          logRow(copy, ex.name, 'load', ex.load ?? null, ex.load ?? null,
+            'Every working set reached the top of the range, but no load is stored. The engine does not invent a load number.',
+            'roadmap');
+        }
+        continue;
+      }
+      const next = last.map(n => (n >= ex.repMax ? ex.repMax : Math.min(ex.repMax, n + 1)));
+      const fromReps = ex.nextReps || last;
+      ex.nextReps = next;
+      logRow(copy, ex.name, 'nextReps', fromReps, next,
+        'At least one working set finished below the top of the range. Double progression adds one rep on unfinished sets and keeps load. Adds stop at the top of the range.',
+        'roadmap');
+    }
+  }
+  return copy;
+}
+
+function easeExercise(copy, ex, reason, brief) {
+  keepRir(copy, ex);
+  if (hasLoadStep(ex)) {
+    const from = ex.load;
+    ex.load = Math.max(0, roundLoad(ex.load - ex.loadStep));
+    logRow(copy, ex.name, 'load', from, ex.load, reason, brief);
+    return;
+  }
+  const last = lastRepList(ex);
+  if (last) {
+    const from = ex.nextReps || last;
+    ex.nextReps = easeReps(from);
+    logRow(copy, ex.name, 'nextReps', from, ex.nextReps,
+      reason + ' No load is stored, so the next rep target eases by one and no load number is invented.',
+      brief);
+    return;
+  }
+  logRow(copy, ex.name, 'load', ex.load ?? null, ex.load ?? null,
+    reason + ' No load and no last-session reps are stored, so the prescription is copied and no load number is invented.',
+    brief);
+}
+
+function applyFatigueEase(program) {
+  const copy = cloneProgram(program);
+  for (const session of copy.sessions) {
+    for (const ex of session.exercises) {
+      easeExercise(copy, ex,
+        'User-declared fatigue: ease the next session by one load step (brief 05). Persistent exhaustion or illness routes to a qualified professional.',
+        '05');
+    }
+  }
+  return copy;
+}
+
+function hasTwoSessions(ex) {
+  return Array.isArray(ex.lastReps) && ex.lastReps.length > 0 && Array.isArray(ex.prevReps) && ex.prevReps.length > 0;
+}
+
+function applyTwoSessionDrop(program) {
+  const copy = cloneProgram(program);
+  for (const session of copy.sessions) {
+    for (const ex of session.exercises) {
+      if (!hasTwoSessions(ex)) continue;
+      easeExercise(copy, ex,
+        'User-entered two-session drop: ease the next session by one load step (brief 05). This is a one-session cut, not a scheduled rest week.',
+        '05');
+    }
+  }
+  return copy;
+}
+
+function applyMissedWeek(program, weeksOff) {
+  const copy = cloneProgram(program);
+  const weeks = Number(weeksOff);
+  if (![1, 2, 3].includes(weeks)) return copy;
+  for (const session of copy.sessions) {
+    for (const ex of session.exercises) {
+      easeExercise(copy, ex,
+        `Missed-week return after ${weeks} user-declared week${weeks === 1 ? '' : 's'} off (1 to 3 weeks): resume the same routine with load backed off one step for the first session back (brief 05).`,
+        '05');
+    }
+  }
   return copy;
 }
 
@@ -830,6 +986,8 @@ function assembleProgram(settings, sessions, trims) {
     avoid: settings.avoid || [],
     minutesPerSession: settings.minutesPerSession ?? null,
     trims,
+    scheme: 'double-progression',
+    progressionLog: [],
     sessions
   };
 }
@@ -858,6 +1016,8 @@ const PROGRAM_FIELDS = [
   ['avoid', optional(isListOf(isText)), 'a list of names'],
   ['minutesPerSession', optional(Number.isFinite), 'a number or null'],
   ['trims', optional(isListOf(t => t && isText(t.session) && isText(t.name) && isWhole(1, 600)(t.from) && isWhole(0, 600)(t.to))), 'a list of set cuts'],
+  ['scheme', optional(isOneOf(['double-progression'])), 'double-progression'],
+  ['progressionLog', optional(isListOf(r => r && isText(r.exercise) && isText(r.field) && 'from' in r && 'to' in r && isText(r.reason) && isText(r.brief))), 'a list of progression log rows'],
   ['sessions', v => Array.isArray(v) && v.length > 0, 'a list with at least one session']
 ];
 const SESSION_FIELDS = [
@@ -875,7 +1035,15 @@ const EXERCISE_FIELDS = [
   ['repMax', isWhole(1, 600), 'a whole number from 1 to 600'],
   ['unit', optional(isOneOf(['reps', 'seconds'])), 'reps or seconds'],
   ['rir', isWhole(0, 5), 'a whole number from 0 to 5'],
-  ['pair', optional(isOneOf(['A', 'B', 'C'])), 'A, B, C or null']
+  ['pair', optional(isOneOf(['A', 'B', 'C'])), 'A, B, C or null'],
+  ['load', optional(Number.isFinite), 'a number'],
+  ['loadStep', optional(v => Number.isFinite(v) && v > 0), 'a number above 0'],
+  ['lastReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
+  ['lastRir', optional(isWhole(0, 5)), 'a whole number from 0 to 5'],
+  ['lastLoad', optional(Number.isFinite), 'a number'],
+  ['prevReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
+  ['prevLoad', optional(Number.isFinite), 'a number'],
+  ['nextReps', optional(isListOf(isWhole(1, 600))), 'a list of whole numbers from 1 to 600']
 ];
 
 function fieldError(where, item, fields) {
@@ -905,7 +1073,8 @@ const ENGINE = {
   FLOOR_GROWTH, SOFT_CAP, HARD_CAP, PRIORITY_CAP,
   REDUCED_FLOOR, REDUCED_FLOOR_OLDER,
   SESSION_MUSCLE_CAP, FAILURE_SPACING_HOURS,
-  generateProgram, applyRecoveryWeek, fromLibrary,
+  generateProgram, applyRecoveryWeek, applyProgression, applyFatigueEase,
+  applyTwoSessionDrop, applyMissedWeek, fromLibrary,
   defaultReps, defaultRir,
   audit, whyThisProgram, bandFor, programError,
   weeklyMuscleTotals, weeklyPatternTotals, sessionMuscleTotals,

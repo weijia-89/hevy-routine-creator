@@ -122,8 +122,30 @@
         ex.rir = v;
       }
       else if (f === 'pair') ex.pair = raw === '' ? null : raw;
+      else if (f === 'load' || f === 'loadStep' || f === 'lastLoad' || f === 'prevLoad') {
+        if (String(raw).trim() === '') delete ex[f];
+        else {
+          const n = Number(raw);
+          if (Number.isFinite(n) && (f !== 'loadStep' || n > 0)) ex[f] = n;
+        }
+      }
+      else if (f === 'lastRir') {
+        if (String(raw).trim() === '') delete ex.lastRir;
+        else ex.lastRir = clampInt(raw, 0, 5, ex.lastRir == null ? 1 : ex.lastRir);
+      }
+      else if (f === 'lastReps' || f === 'prevReps' || f === 'nextReps') {
+        const text = String(raw).trim();
+        if (!text) delete ex[f];
+        else {
+          const parts = text.split(/[,\s]+/).filter(Boolean).map(p => parseInt(p, 10));
+          if (parts.length && parts.every(n => Number.isInteger(n) && n >= 0 && n <= 600)) ex[f] = parts;
+        }
+      }
     }
   }
+
+  function listValue(list) { return Array.isArray(list) ? list.join(', ') : ''; }
+  function numValue(n) { return n == null || n === '' ? '' : String(n); }
 
   function saveLocal() {
     try {
@@ -157,6 +179,7 @@
     appEl.appendChild(renderSessions());
     appEl.appendChild(renderSummary());
     appEl.appendChild(renderWhy());
+    appEl.appendChild(renderProgressionLog());
     renderNotes(ENGINE.audit(program));
     saveLocal();
 
@@ -191,7 +214,9 @@
     const item = kind === 's' ? program.sessions[+si] : exerciseAt(+si, +ei);
     const prefix = path.slice(0, path.lastIndexOf('.') + 1);
     appEl.querySelectorAll(`input[data-path^="${prefix}"]`).forEach(el => {
-      el.value = item[el.getAttribute('data-path').slice(prefix.length)];
+      const key = el.getAttribute('data-path').slice(prefix.length);
+      const value = item[key];
+      el.value = Array.isArray(value) ? value.join(', ') : (value == null ? '' : value);
     });
   }
 
@@ -278,7 +303,15 @@
           h('option', { value: 'reps', selected: ex.unit !== 'seconds' }, 'reps'),
           h('option', { value: 'seconds', selected: ex.unit === 'seconds' }, 'seconds'))),
         field('Effort (RIR)', h('select', { 'data-path': `${p}.rir`, 'aria-label': 'Effort, reps in reserve' }, rirOptions)),
-        field('Superset', h('select', { 'data-path': `${p}.pair`, 'aria-label': 'Superset group' }, pairOptions))));
+        field('Superset', h('select', { 'data-path': `${p}.pair`, 'aria-label': 'Superset group' }, pairOptions)),
+        field('Load', h('input', { type: 'number', step: 'any', value: numValue(ex.load), 'data-path': `${p}.load`, 'aria-label': 'Load', inputmode: 'decimal' })),
+        field('Load step', h('input', { type: 'number', step: 'any', min: 0, value: numValue(ex.loadStep), 'data-path': `${p}.loadStep`, 'aria-label': 'Load step', inputmode: 'decimal' })),
+        field('Last reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.lastReps), 'data-path': `${p}.lastReps`, 'aria-label': 'Last reps' })),
+        field('Last RIR', h('input', { type: 'number', min: 0, max: 5, value: numValue(ex.lastRir), 'data-path': `${p}.lastRir`, 'aria-label': 'Last RIR', inputmode: 'numeric' })),
+        field('Last load', h('input', { type: 'number', step: 'any', value: numValue(ex.lastLoad), 'data-path': `${p}.lastLoad`, 'aria-label': 'Last load', inputmode: 'decimal' })),
+        field('Previous reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.prevReps), 'data-path': `${p}.prevReps`, 'aria-label': 'Previous reps' })),
+        field('Previous load', h('input', { type: 'number', step: 'any', value: numValue(ex.prevLoad), 'data-path': `${p}.prevLoad`, 'aria-label': 'Previous load', inputmode: 'decimal' })),
+        field('Next reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.nextReps), 'data-path': `${p}.nextReps`, 'aria-label': 'Next reps' }))));
   }
 
   function renderSupersetLines(session) {
@@ -390,6 +423,16 @@
       h('ul', {}, ENGINE.whyThisProgram(program).map(t => h('li', {}, t))));
   }
 
+  function renderProgressionLog() {
+    const rows = program.progressionLog || [];
+    return h('section', { class: 'progression-log', 'aria-label': 'Progression log' },
+      h('h2', {}, 'Progression log'),
+      rows.length
+        ? h('ul', {}, rows.map(r => h('li', {},
+          `${r.exercise}: ${r.field} ${JSON.stringify(r.from)} to ${JSON.stringify(r.to)}. ${r.reason} (brief ${r.brief})`)))
+        : h('p', { class: 'muted' }, 'No engine adjustments yet. Apply progression or a rest action to write a row.'));
+  }
+
   function renderNotes(notes) {
     const box = document.getElementById('notes-box');
     box.textContent = '';
@@ -486,6 +529,57 @@
     if (!window.confirm('Apply a recovery week? Set counts are halved (minimum one set per exercise); loads and effort stay unchanged. This reflects brief 05: rest is user-initiated, never scheduled by the engine.')) return;
     program = ENGINE.applyRecoveryWeek(program);
     syncSettingsForm();
+    render();
+  });
+
+  function setProgressionMsg(text) {
+    const el = document.getElementById('progression-msg');
+    if (el) el.textContent = text;
+  }
+
+  function anyLastReps() {
+    return program.sessions.some(s => s.exercises.some(e => Array.isArray(e.lastReps) && e.lastReps.length));
+  }
+
+  document.getElementById('apply-progression-btn').addEventListener('click', () => {
+    if (!program) return;
+    if (!window.confirm('Apply double progression from the last-session numbers you entered? Reps rise inside the stored range; at the top of the range the engine adds one load step when a load is stored. Effort targets stay as they are (brief 03).')) return;
+    if (!anyLastReps()) {
+      setProgressionMsg('Enter last-session reps to apply the scheme. Nothing was changed.');
+      return;
+    }
+    program = ENGINE.applyProgression(program);
+    setProgressionMsg('Progression applied. The log lists every change and why.');
+    render();
+  });
+
+  document.getElementById('fatigue-btn').addEventListener('click', () => {
+    if (!program) return;
+    if (!window.confirm('Ease the next session by one load step for user-declared fatigue? This follows brief 05. Persistent exhaustion or illness routes to a qualified professional.')) return;
+    program = ENGINE.applyFatigueEase(program);
+    setProgressionMsg('Fatigue ease applied. The log lists every change and why.');
+    render();
+  });
+
+  document.getElementById('drop-btn').addEventListener('click', () => {
+    if (!program) return;
+    if (!window.confirm('Ease the next session by one load step for a user-entered two-session drop? Enter last-session and previous-session reps first. This follows brief 05 and is not a scheduled rest week.')) return;
+    const ready = program.sessions.some(s => s.exercises.some(e => Array.isArray(e.lastReps) && e.lastReps.length && Array.isArray(e.prevReps) && e.prevReps.length));
+    if (!ready) {
+      setProgressionMsg('Enter last-session and previous-session reps to apply a two-session drop. Nothing was changed.');
+      return;
+    }
+    program = ENGINE.applyTwoSessionDrop(program);
+    setProgressionMsg('Two-session drop ease applied. The log lists every change and why.');
+    render();
+  });
+
+  document.getElementById('missed-week-btn').addEventListener('click', () => {
+    if (!program) return;
+    const weeks = parseInt(document.getElementById('missed-weeks').value, 10);
+    if (!window.confirm('Resume the same routine with load backed off one step for the first session back? This follows brief 05 for 1 to 3 user-declared weeks off. Brief 07 says under 3 weeks, resume with no program change; this action follows brief 05.')) return;
+    program = ENGINE.applyMissedWeek(program, weeks);
+    setProgressionMsg('Missed-week return applied. The log lists every change and why.');
     render();
   });
 

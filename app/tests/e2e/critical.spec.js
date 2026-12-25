@@ -271,6 +271,21 @@ test('user can add Front plank from the library @critical', async ({ page }) => 
   expect(await exerciseNames(page)).toContain('Front plank');
 });
 
+test('apply progression after last-session reps at the top of the range writes a log row @critical', async ({ page }) => {
+  await page.goto('/');
+  await generate(page);
+  const card = page.locator('.ex').first();
+  const sets = Number(await card.getByLabel('Sets', { exact: true }).inputValue());
+  const repMax = await card.getByLabel('Reps to').inputValue();
+  await card.getByLabel('Last reps', { exact: true }).fill(Array(sets).fill(repMax).join(', '));
+  await card.getByLabel('Last RIR', { exact: true }).fill(await card.getByLabel('Effort, reps in reserve').inputValue());
+  await card.getByLabel('Load', { exact: true }).fill('60');
+  await card.getByLabel('Load step', { exact: true }).fill('2.5');
+  await page.locator('#apply-progression-btn').click();
+  await expect(page.locator('.progression-log')).toContainText(/load|nextReps|brief/i);
+  await expect(page.locator('.progression-log li')).not.toHaveCount(0);
+});
+
 test('generated page copy stays off banned labels and shows optional notes @critical', async ({ page }) => {
   await page.goto('/');
   await generate(page);

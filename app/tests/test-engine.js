@@ -486,6 +486,13 @@ test('files from the live version and from b2c386f are accepted', () => {
     assert.equal(ENGINE.programError(b2c386f), null, `b2c386f ${id}`);
     assert.equal(ENGINE.programError({ ...b2c386f, equipment: null, avoid: [], minutesPerSession: null }), null, `b2c386f nulls ${id}`);
     assert.equal(ENGINE.programError(ENGINE.applyRecoveryWeek(live)), null, `recovery ${id}`);
+    const stripped = structuredClone(live);
+    delete stripped.scheme;
+    delete stripped.progressionLog;
+    stripped.sessions.forEach(session => session.exercises.forEach(ex => {
+      for (const key of ['load', 'loadStep', 'lastReps', 'lastRir', 'lastLoad', 'prevReps', 'prevLoad', 'nextReps']) delete ex[key];
+    }));
+    assert.equal(ENGINE.programError(stripped), null, `optional progression fields omitted ${id}`);
   });
   const edited = chestProgram(12, { failureOptIn: true, priorityMuscle: 'chest' });
   Object.assign(edited.sessions[0].exercises[0], { name: ' ', unit: 'seconds', repMin: 600, repMax: 600, rir: 0, pair: 'C' });
@@ -866,7 +873,7 @@ test('canonical liability line is on the Avoid hint and in the footer', () => {
 test('banned labels are absent from library names, why text, audit text and page copy', () => {
   const names = ENGINE.EXERCISE_LIBRARY.map(e => e.name).join('\n');
   const program = generateProgram({ ...base, equipment: FULL });
-  const blob = [names, whyText(program), noteTexts(program).join('\n'), read('index.html'), engineSrc].join('\n');
+  const blob = [names, whyText(program), noteTexts(program).join('\n'), read('index.html'), engineSrc, uiSrc].join('\n');
   assert(!BANNED.test(blob), blob.match(BANNED));
 });
 
@@ -890,6 +897,225 @@ test('docs: every named industry tie carries a source URL, an access date and on
   assert(/all five authors/.test(row('PELLAND2025')));
   for (const id of ['ROBINSON2024', 'PELLAND2025']) assert(/https:\/\//.test(row(id)) && /accessed 2026/.test(row(id)));
   assert(doc.includes('never sole-support a magnitude on this cluster'));
+});
+
+function liftProgram(exOverrides, programOverrides) {
+  return {
+    ...base, format: 'hevy-routine-program/1', scheme: 'double-progression', progressionLog: [],
+    sessions: [{
+      name: 'Day A',
+      exercises: [Object.assign({
+        name: 'Barbell bench press', pattern: 'push', muscle: 'chest', synergists: [], compound: true,
+        sets: 3, repMin: 6, repMax: 10, unit: 'reps', rir: 1, pair: null
+      }, exOverrides || {})]
+    }],
+    ...(programOverrides || {})
+  };
+}
+
+function firstEx(program) { return program.sessions[0].exercises[0]; }
+function logRows(program) { return program.progressionLog || []; }
+function snapshotCore(program) {
+  return program.sessions.map(s => s.exercises.map(e => ({
+    sets: e.sets, repMin: e.repMin, repMax: e.repMax, rir: e.rir, load: e.load, nextReps: e.nextReps
+  })));
+}
+
+test('why block names double progression as the default scheme', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  assert.equal(program.scheme, 'double-progression');
+  const text = whyText(program);
+  assert(/double progression/i.test(text), text);
+  assert(/add reps/i.test(text) && /add load/i.test(text), text);
+});
+
+test('progression without last-session data changes nothing', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5 });
+  const after = ENGINE.applyProgression(before);
+  assert.deepEqual(snapshotCore(after), snapshotCore(before));
+  assert.equal(firstEx(after).sets, 3);
+  assert.equal(firstEx(after).rir, 1);
+  assert.equal(firstEx(after).load, 60);
+  assert.equal(logRows(after).length, 0);
+});
+
+test('double progression adds load after the top of the range', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [10, 10, 10], lastRir: 1, lastLoad: 60 });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).load, 62.5);
+  assert.deepEqual(firstEx(after).nextReps, [6, 6, 6]);
+  assert.equal(firstEx(after).rir, 1);
+  assert(logRows(after).some(r => r.field === 'load' && r.from === 60 && r.to === 62.5 && r.brief === 'roadmap'));
+});
+
+test('double progression adds reps inside the range', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [8, 8, 7], lastRir: 2, lastLoad: 60 });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).load, 60);
+  assert.deepEqual(firstEx(after).nextReps, [9, 9, 8]);
+  assert(logRows(after).some(r => r.field === 'nextReps'));
+});
+
+test('rep adds stop at repMax', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [10, 10, 9], lastRir: 1, lastLoad: 60 });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).load, 60);
+  assert.deepEqual(firstEx(after).nextReps, [10, 10, 10]);
+  assert(firstEx(after).nextReps.every(n => n <= 10));
+});
+
+test('training past target RIR logs and holds load', () => {
+  const generated = generateProgram({ ...base, equipment: FULL });
+  generated.sessions.forEach(s => s.exercises.forEach(ex => {
+    assert.equal(ex.rir, ENGINE.defaultRir(generated.goal), ex.name);
+  }));
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [10, 10, 10], lastRir: 0, lastLoad: 60, rir: 1 });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).load, 60);
+  assert.equal(firstEx(after).rir, 1);
+  assert(logRows(after).some(r => /past the target RIR/i.test(r.reason) && r.brief === '03'));
+});
+
+test('progression never targets failure without opt-in', () => {
+  const blocked = liftProgram({ load: 60, loadStep: 2.5, lastReps: [10, 10, 10], lastRir: 1, rir: 1 }, { failureOptIn: false });
+  const after = ENGINE.applyProgression(blocked);
+  assert(after.sessions.every(s => s.exercises.every(e => e.rir >= 1)));
+  const opted = liftProgram({ load: 60, loadStep: 2.5, lastReps: [8, 8, 8], lastRir: 0, rir: 0 }, { failureOptIn: true });
+  const kept = ENGINE.applyProgression(opted);
+  assert.equal(firstEx(kept).rir, 0);
+  const generated = generateProgram({ ...base, equipment: FULL, failureOptIn: false });
+  assert(generated.sessions.every(s => s.exercises.every(e => e.rir >= 1)));
+});
+
+test('generation still schedules no deload', () => {
+  eachSetting((s, id) => {
+    const program = generateProgram({ ...s, equipment: FULL });
+    assert.notEqual(program.availability, 'deload', id);
+    assert(!program.sessions.some(session => /deload/i.test(session.name)), id);
+    assert(!program.sessions.some(session => session.exercises.some(ex => /deload/i.test(ex.name))), id);
+  });
+  const original = generateProgram({ ...base, equipment: FULL });
+  const recovered = ENGINE.applyRecoveryWeek(original);
+  recovered.sessions.forEach((session, si) => {
+    session.exercises.forEach((ex, ei) => {
+      assert.equal(ex.repMin, original.sessions[si].exercises[ei].repMin);
+      assert.equal(ex.rir, original.sessions[si].exercises[ei].rir);
+    });
+  });
+});
+
+test('fatigue eases the next session one step and logs brief 05', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [8, 8, 8], lastLoad: 60 });
+  const after = ENGINE.applyFatigueEase(before);
+  assert.equal(firstEx(after).load, 57.5);
+  assert.equal(after.availability, 'normal');
+  const row = logRows(after).find(r => r.brief === '05');
+  assert(row, 'missing brief 05 log row');
+  assert(/fatigue/i.test(row.reason), row.reason);
+  assert(!/overtrain|diagnos/i.test(row.reason + whyText(after) + read('index.html')));
+  const noLoad = ENGINE.applyFatigueEase(liftProgram({ lastReps: [8, 8, 8] }));
+  assert.equal(firstEx(noLoad).load, undefined);
+  assert.deepEqual(firstEx(noLoad).nextReps, [7, 7, 7]);
+  const noData = ENGINE.applyFatigueEase(liftProgram({}));
+  assert.equal(firstEx(noData).load, undefined);
+  assert.equal(firstEx(noData).nextReps, undefined);
+  assert(logRows(noData).length > 0);
+});
+
+test('two-session drop eases load one step without a deload week', () => {
+  const before = liftProgram({
+    load: 60, loadStep: 2.5, lastReps: [7, 7, 6], lastLoad: 60, prevReps: [8, 8, 8], prevLoad: 60
+  });
+  const after = ENGINE.applyTwoSessionDrop(before);
+  assert.equal(firstEx(after).load, 57.5);
+  assert.equal(after.availability, 'normal');
+  assert.notEqual(after.availability, 'deload');
+  assert(!/deload/i.test(JSON.stringify(logRows(after))));
+  assert(logRows(after).some(r => r.brief === '05'));
+});
+
+test('every engine adjustment writes a progression log row', () => {
+  const start = liftProgram({
+    load: 60, loadStep: 2.5, lastReps: [10, 10, 10], lastRir: 2, lastLoad: 60,
+    prevReps: [10, 10, 10], prevLoad: 60
+  });
+  const progressed = ENGINE.applyProgression(start);
+  assert(logRows(progressed).length > 0);
+  for (const row of logRows(progressed)) {
+    for (const key of ['exercise', 'field', 'from', 'to', 'reason', 'brief']) assert(key in row, key);
+  }
+  const fatigued = ENGINE.applyFatigueEase(start);
+  assert(logRows(fatigued).some(r => r.reason && r.brief));
+  const dropped = ENGINE.applyTwoSessionDrop(liftProgram({
+    load: 60, loadStep: 2.5, lastReps: [7, 6, 6], prevReps: [8, 8, 8], lastLoad: 60, prevLoad: 60
+  }));
+  assert(logRows(dropped).length > 0);
+  const missed = ENGINE.applyMissedWeek(start, 2);
+  assert(logRows(missed).length > 0);
+  const recovered = ENGINE.applyRecoveryWeek(start);
+  assert(logRows(recovered).length > 0);
+});
+
+test('progression does not add sets past volume caps', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  program.sessions.forEach(s => s.exercises.forEach(ex => {
+    ex.lastReps = Array(ex.sets).fill(ex.repMax);
+    ex.lastRir = ex.rir;
+    ex.load = 40;
+    ex.loadStep = 2.5;
+  }));
+  const after = ENGINE.applyProgression(program);
+  after.sessions.forEach((session, si) => {
+    session.exercises.forEach((ex, ei) => {
+      assert.equal(ex.sets, program.sessions[si].exercises[ei].sets, ex.name);
+    });
+    const totals = ENGINE.sessionMuscleTotals(session);
+    for (const m of Object.keys(totals)) assert(totals[m] <= ENGINE.SESSION_MUSCLE_CAP, `${session.name} ${m}`);
+  });
+  const weekly = ENGINE.weeklyMuscleTotals(after);
+  for (const m of ENGINE.MUSCLES) assert(weekly[m] <= ENGINE.HARD_CAP, m);
+});
+
+test('missed-week return follows the chosen brief', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [8, 8, 8], lastLoad: 60 });
+  const after = ENGINE.applyMissedWeek(before, 2);
+  assert.equal(after.sessions.length, before.sessions.length);
+  assert.equal(firstEx(after).name, firstEx(before).name);
+  assert.equal(firstEx(after).sets, firstEx(before).sets);
+  assert.equal(firstEx(after).load, 57.5);
+  assert.equal(after.availability, 'normal');
+  assert(logRows(after).some(r => r.brief === '05' && /1 to 3 weeks|missed/i.test(r.reason)));
+  assert(!/deload/i.test(JSON.stringify(after)));
+  const page = read('index.html');
+  assert(/brief 07/i.test(page) && /under 3/i.test(page), 'copy should note the brief 07 conflict');
+});
+
+test('seconds-unit exercises use the same double-progression range rule', () => {
+  const before = liftProgram({
+    unit: 'seconds', repMin: 20, repMax: 40, load: 0, loadStep: 5,
+    lastReps: [40, 40, 40], lastRir: 2, lastLoad: 0, rir: 2
+  });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).load, 5);
+  assert.deepEqual(firstEx(after).nextReps, [20, 20, 20]);
+});
+
+test('empty load never invents a kilogram or pound number', () => {
+  const atTop = liftProgram({ lastReps: [10, 10, 10], lastRir: 1 });
+  const after = ENGINE.applyProgression(atTop);
+  assert.equal(firstEx(after).load, undefined);
+  assert(!JSON.stringify(after).includes('"load":'));
+  const eased = ENGINE.applyMissedWeek(liftProgram({ lastReps: [8, 8, 8] }), 1);
+  assert.equal(firstEx(eased).load, undefined);
+  assert.deepEqual(firstEx(eased).nextReps, [7, 7, 7]);
+});
+
+test('canonical liability line stays on the page after progression copy', () => {
+  const page = read('index.html');
+  assert(page.includes(LIABILITY));
+  assert(/double progression/i.test(page));
+  assert(/no Hevy session log/i.test(page));
+  assert(/no scheduled deloads/i.test(page));
 });
 
 let pass = 0;
