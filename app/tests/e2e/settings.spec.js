@@ -60,3 +60,18 @@ test('failure RIR stays blocked until opt-in', async ({ page }) => {
   await page.locator('#set-failure').check();
   await expect(rir.locator('option[value="0"]')).toBeEnabled();
 });
+
+test('priority muscle select lists engine muscles and restores chest after reload', async ({ page }) => {
+  const muscles = await page.evaluate(() => ENGINE.MUSCLES);
+  const values = await page.locator('#set-priority option').evaluateAll(els => els.map(e => e.value));
+  expect(values[0]).toBe('');
+  expect(values.slice(1)).toEqual(muscles);
+
+  await page.locator('#set-priority').selectOption('chest');
+  await page.locator('#generate-btn').click();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
+  expect(stored.priorityMuscle).toBe('chest');
+
+  await page.reload();
+  await expect(page.locator('#set-priority')).toHaveValue('chest');
+});

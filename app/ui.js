@@ -541,6 +541,9 @@
   });
 
   // --- init ------------------------------------------------------------------
+  const prioritySel = settingsForm.querySelector('#set-priority');
+  for (const m of ENGINE.MUSCLES) prioritySel.appendChild(h('option', { value: m }, m));
+
   try {
     const stored = localStorage.getItem(LS_KEY);
     const data = stored && JSON.parse(stored);
