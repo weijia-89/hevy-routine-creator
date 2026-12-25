@@ -52,8 +52,9 @@
         <input type="number" id="set-minutes" min="10" max="180" step="5" value="60">
         <p class="field-hint">Frequency is treated as scheduling only (brief 04): the
         weekly set budget is spread across the sessions you have, and the spread
-        itself carries no growth claim. The rough per-session estimate is checked
-        against your minutes budget in the notes.</p>
+        itself carries no growth claim. Generated sessions are trimmed until the
+        rough time estimate fits your minutes, and the notes list every cut. Leave
+        the box empty for no limit.</p>
       </fieldset>
 
       <fieldset>
@@ -63,19 +64,20 @@
           <label><input type="checkbox" name="equipment" value="dumbbell" checked> Dumbbells</label>
           <label><input type="checkbox" name="equipment" value="bands" checked> Bands</label>
           <label><input type="checkbox" name="equipment" value="bench" checked> Bench</label>
+          <label><input type="checkbox" name="equipment" value="machine" checked> Gym machines and cables</label>
         </div>
-        <p class="field-hint">The generator only picks exercises whose required
-        equipment is on this list. Bodyweight movements are always available.</p>
+        <p class="field-hint">The generator only picks exercises you can do with the
+        equipment on this list. Bodyweight movements are always available.</p>
       </fieldset>
 
       <fieldset>
         <legend>Avoid</legend>
         <label for="set-avoid">Movements to avoid</label>
         <input type="text" id="set-avoid" placeholder="e.g. Barbell row, squat" maxlength="200">
-        <p class="field-hint">Comma-separated exercise names or movement patterns
-        (push, pull, squat, hinge, core). The generator never picks an avoided
-        movement; if a required pattern loses all its exercises, generation
-        stops and says which pattern.</p>
+        <p class="field-hint">Comma-separated exercise names, words from a name
+        (deadlift removes every deadlift) or movement patterns (push, pull, squat,
+        hinge, core). The notes name any entry that matches nothing. If a required
+        pattern loses all its exercises, generation stops and says which pattern.</p>
       </fieldset>
 
       <fieldset>
