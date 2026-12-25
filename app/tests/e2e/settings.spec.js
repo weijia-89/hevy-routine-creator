@@ -33,11 +33,13 @@ test('remove drops only the chosen exercise', async ({ page }) => {
   await page.locator('#generate-btn').click();
   const block = page.locator('.session').first();
   const names = await block.getByLabel('Exercise name').evaluateAll(els => els.map(e => e.value));
-  const target = names[0];
-  await block.locator('[data-action="remove-exercise"]').first().click();
+  expect(names.length).toBeGreaterThan(1);
+  const targetIndex = 1;
+  const target = names[targetIndex];
+  await block.locator('[data-action="remove-exercise"]').nth(targetIndex).click();
   const left = await block.getByLabel('Exercise name').evaluateAll(els => els.map(e => e.value));
   expect(left).not.toContain(target);
-  expect(left.length).toBe(names.length - 1);
+  expect(left).toEqual(names.filter((_, i) => i !== targetIndex));
 });
 
 test('failure RIR stays blocked until opt-in', async ({ page }) => {
