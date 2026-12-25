@@ -1393,6 +1393,18 @@ test('UI: generating a different session count starts the next session name on t
   assert.equal(page.text('adherence-next'), 'Next planned session: Session 1');
 });
 
+test('UI: origin survives reload after generate with a different session count', () => {
+  const page = openPage();
+  page.generate();
+  for (let i = 0; i < 4; i++) page.click('mark-complete-btn');
+  page.control('#set-sessions').value = '6';
+  page.generate();
+  assert.equal(page.adherence().origin, 4);
+  const reopened = openPage(page.store['hevy-routine-designer:program'], page.store[ADHERENCE_KEY]);
+  assert.equal(reopened.adherence().origin, 4);
+  assert.equal(reopened.text('adherence-next'), 'Next planned session: Session 1');
+});
+
 test('UI: adherence save failure shows the local storage status line', () => {
   const page = openPage();
   page.generate();
@@ -1403,6 +1415,26 @@ test('UI: adherence save failure shows the local storage status line', () => {
   };
   page.click('mark-complete-btn');
   assert.equal(page.text('save-status'), 'Local storage unavailable in this browser.');
+});
+
+test('UI: generate keeps the unavailable line when only adherence save fails', () => {
+  const page = openPage();
+  const orig = page.localStorage.setItem.bind(page.localStorage);
+  page.localStorage.setItem = (k, v) => {
+    if (k === ADHERENCE_KEY) throw new Error('quota');
+    orig(k, v);
+  };
+  page.generate();
+  assert.equal(page.text('save-status'), 'Local storage unavailable in this browser.');
+});
+
+test('UI: origin assignment stays within the slot cap so reload keeps it', () => {
+  const rec = marksOf(Array.from({ length: 4001 }, (_, i) => [i, 'complete']));
+  const page = openPage(JSON.stringify(generateProgram(base)), JSON.stringify(rec));
+  page.generate();
+  assert.equal(page.adherence().origin <= 4000, true);
+  const reopened = openPage(page.store['hevy-routine-designer:program'], page.store[ADHERENCE_KEY]);
+  assert.equal(reopened.adherence().origin, page.adherence().origin);
 });
 
 test('UI: a stored if-then plan reappears after the page opens', () => {

@@ -1248,5 +1248,6 @@ const ENGINE = {
   weeklyMuscleTotals, weeklyPatternTotals, sessionMuscleTotals,
   muscleFrequency, pairGroups, estimateSessionMinutes,
   emptyAdherence, parseAdherence, markSession, setIntention,
-  adherenceSummary, plannedVolume, applySchedulePreset, RETURN_LINE
+  adherenceSummary, plannedVolume, applySchedulePreset, RETURN_LINE,
+  MAX_ADHERENCE_SLOT
 };

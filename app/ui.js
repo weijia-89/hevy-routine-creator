@@ -13,6 +13,7 @@
   let program = null;
   let adherence = ENGINE.emptyAdherence();
   let ignoreInput = false;
+  let adherenceSaveOk = true;
 
   // --- tiny DOM builder (no innerHTML with untrusted text) -----------------
   function h(tag, attrs, ...children) {
@@ -152,6 +153,10 @@
   function saveLocal() {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(program));
+      if (!adherenceSaveOk) {
+        document.getElementById('save-status').textContent = 'Local storage unavailable in this browser.';
+        return;
+      }
       const stamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       document.getElementById('save-status').textContent = 'Saved locally at ' + stamp;
     } catch (e) {
@@ -162,14 +167,17 @@
   function saveAdherence() {
     try {
       localStorage.setItem(ADHERENCE_KEY, JSON.stringify(adherence));
+      adherenceSaveOk = true;
     } catch (e) {
+      adherenceSaveOk = false;
       document.getElementById('save-status').textContent = 'Local storage unavailable in this browser.';
     }
   }
 
   function bindAdherenceToProgram() {
     adherence = ENGINE.parseAdherence(adherence);
-    adherence.origin = ENGINE.adherenceSummary(adherence, program).nextSlot;
+    const nextSlot = ENGINE.adherenceSummary(adherence, program).nextSlot;
+    adherence.origin = nextSlot <= ENGINE.MAX_ADHERENCE_SLOT ? nextSlot : ENGINE.MAX_ADHERENCE_SLOT;
   }
 
   function fillPreset(id) {
