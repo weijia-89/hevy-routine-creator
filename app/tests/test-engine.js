@@ -767,6 +767,15 @@ test('band-only inventories own Band row and never generate barbell names', () =
   assert(row && owns(['bands'], row));
   const program = generateProgram({ ...base, equipment: ['bands'], sessionsPerWeek: 6 });
   assert(!allNames(program).some(n => /barbell/i.test(n)), allNames(program).join());
+  assert(allNames(program).includes('Band row'), allNames(program).join());
+});
+
+test('avoiding Nordic curl on bodyweight-only names the avoid-list reason for empty hamstrings', () => {
+  const program = generateProgram({ ...base, equipment: [], avoid: ['Nordic curl'] });
+  assert.equal(muscleSets(program.sessions).hamstrings || 0, 0);
+  const note = audit(program).find(n => n.level === 'flag' && n.text.startsWith('Hamstrings: 0 sets'));
+  assert(note, 'missing hamstrings zero-set note');
+  assert(/avoid list/.test(note.text) && /Nordic curl/.test(note.text), note.text);
 });
 
 test('dumbbell-only owns Side-lying dumbbell external rotation and bands-only does not', () => {
@@ -825,6 +834,12 @@ test('why block cites brief 08, 09 or 10 with un-upgraded tags when those moveme
   const defaults = whyText(generateProgram({ ...base, equipment: FULL }));
   assert(/brief 10/.test(defaults), defaults);
   assert(!/\[consensus\].*band row|band row.*\[consensus\]/i.test(defaults));
+  const defaultNames = allNames(generateProgram({ ...base, equipment: FULL }));
+  for (const name of ['Band pull-apart', 'Band external rotation', 'Side-lying dumbbell external rotation', 'Prone Y-T-W', 'Band row', 'Back extension']) {
+    if (!defaultNames.includes(name)) assert(!defaults.includes(name), `default why names absent ${name}: ${defaults}`);
+  }
+  assert(shoulder.includes('Band pull-apart'), shoulder);
+  assert(back.includes('Band row'), back);
 });
 
 test('why block optional notes name walking, yoga, Pilates and directional mobility without a winner or prevention promise', () => {

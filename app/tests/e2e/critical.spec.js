@@ -235,7 +235,23 @@ test('bodyweight-only generate covers pull and hinge @critical', async ({ page }
   await expect(page.getByLabel('Session name')).not.toHaveCount(0);
   const names = await exerciseNames(page);
   expect(names.some(name => /pull-up|inverted row/i.test(name))).toBeTruthy();
-  expect(names.some(name => /back extension|nordic curl|split squat/i.test(name))).toBeTruthy();
+  expect(names.some(name => /back extension|nordic curl|deadlift|romanian deadlift|hip thrust/i.test(name))).toBeTruthy();
+});
+
+test('avoiding Pull-up after a bodyweight generate still generates if another pull remains @critical', async ({ page }) => {
+  await page.goto('/');
+  const equipment = page.getByRole('group', { name: 'Equipment' });
+  for (const name of ['Barbell', 'Dumbbells', 'Bands', 'Bench', 'Gym machines and cables']) {
+    await equipment.getByRole('checkbox', { name }).uncheck();
+  }
+  await generate(page);
+  await expect(page.getByLabel('Session name')).not.toHaveCount(0);
+  await page.locator('#set-avoid').fill('Pull-up');
+  await generate(page);
+  await expect(page.locator('#generate-msg')).toBeEmpty();
+  const names = await exerciseNames(page);
+  expect(names).not.toContain('Pull-up');
+  expect(names.some(name => /inverted row/i.test(name))).toBeTruthy();
 });
 
 test('user can add Front plank from the library @critical', async ({ page }) => {

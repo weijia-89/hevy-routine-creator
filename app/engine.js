@@ -357,13 +357,15 @@ function whyUntrained(program, m) {
   if (program.sessions.some(s => s.exercises.some(trains))) {
     return `its sets sit above ${HARD_SET_RIR_MAX} RIR, so they do not count as hard sets`;
   }
-  const options = EXERCISE_LIBRARY.filter(e => trains(e) && e.generate !== false);
+  const options = EXERCISE_LIBRARY.filter(trains);
   if ((program.trims || []).some(t => t.to === 0 && options.some(e => e.name === t.name))) {
     return `the ${program.minutesPerSession}-minute budget left no room for it`;
   }
   const avoided = options.filter(e => isAvoided(program, e));
   const unowned = options.filter(e => !avoided.includes(e) && !isOwned(program, e));
-  if (avoided.length + unowned.length < options.length) return 'no exercise in this program trains it';
+  // generate:false accessories stay addable by hand; they still explain an avoid or equipment gap.
+  const remainingAuto = options.filter(e => !avoided.includes(e) && isOwned(program, e) && e.generate !== false);
+  if (remainingAuto.length) return 'no exercise in this program trains it';
   const list = (label, es) => (es.length ? [`your ${label} list rules out ${es.map(e => e.name).join(', ')}`] : []);
   return [...list('avoid', avoided), ...list('equipment', unowned)].join('; ');
 }
@@ -590,10 +592,25 @@ function whyThisProgram(program) {
     out.push('Core and trunk options (brief 08): offered for pattern coverage plus user preference, never as the correct back program. Motor-control exercise is not clinically more effective than other exercises (Saragiotto 2016) [T1-verified, read:abstract+partial body]. Named library movements are examples [inferred:not taken from the cited reviews].');
   }
   if (usesBrief(BRIEF_09_IDS)) {
-    out.push('Shoulder work from brief 09 is optional accessories. Band pull-apart activation is EMG-backed [T2-verified EMG, read:body]; outcome evidence for pull-aparts and face pulls is [unknown]. External-rotation programs raise ER strength in healthy adults [T2-verified, read:body]; no clear gain over usual sport training [T1-verified, read:body]; benefit over general strength training [unknown]. Prone Y-T-W activation [T2-verified EMG, read:abstract]; carry-over [inferred:extrapolation]; added-benefit [contested].');
+    const bits = ['Shoulder movements from brief 09 are in this program.'];
+    if (used.has('Band pull-apart') || used.has('Face pull') || used.has('Band external rotation') || used.has('Side-lying dumbbell external rotation') || used.has('Prone Y-T-W') || used.has('Wall slide') || used.has('Push-up plus')) {
+      bits.push('Those shoulder movements are optional accessories.');
+    }
+    if (used.has('Band pull-apart')) bits.push('Band pull-apart activation is EMG-backed [T2-verified EMG, read:body]; outcome evidence is [unknown].');
+    if (used.has('Face pull')) bits.push('Face pull outcome evidence is [unknown].');
+    if (used.has('Band external rotation') || used.has('Side-lying dumbbell external rotation')) {
+      bits.push('External-rotation programs raise ER strength in healthy adults [T2-verified, read:body]; no clear gain over usual sport training [T1-verified, read:body]; benefit over general strength training [unknown].');
+    }
+    if (used.has('Prone Y-T-W')) bits.push('Prone Y-T-W activation [T2-verified EMG, read:abstract]; carry-over [inferred:extrapolation]; added-benefit [contested].');
+    if (used.has('Wall slide')) bits.push('Wall slide carry-over [inferred:extrapolation]; added-benefit [contested].');
+    if (used.has('Push-up plus')) bits.push('Push-up plus is among high-activation subscapularis exercises [T1-verified, read:abstract]; outcome evidence [emerging].');
+    out.push(bits.join(' '));
   }
   if (usesBrief(BRIEF_10_IDS)) {
-    out.push('Back compounds (brief 10): pulling choice rests on mechanism plus EMG [emerging: mechanism + EMG only] [E12, E13]. The load-bearing claim is [mixed]. Band row [speculative: mechanism extrapolation]. Back extension [speculative: the cited lumbar-extension growth trials used a machine; substitute variant] [E17, E18] [mixed, weak for free-weight variants].');
+    let line = 'Back compounds (brief 10): pulling choice rests on mechanism plus EMG [emerging: mechanism + EMG only] [E12, E13]. The load-bearing claim is [mixed].';
+    if (used.has('Band row')) line += ' Band row [speculative: mechanism extrapolation].';
+    if (used.has('Back extension')) line += ' Back extension [speculative: the cited lumbar-extension growth trials used a machine; substitute variant] [E17, E18] [mixed, weak for free-weight variants].';
+    out.push(line);
   }
   out.push('Optional extras outside the resistance library: walking, yoga, Pilates, and directional mobility are user-chosen. Walking plus education lengthened time to recurrence in one trial [T2-verified, read:body]; offering walking without education is [inferred:from a combined intervention] and cannot support a prevention promise from walking alone. Yoga vs other exercise is uncertain [T1-verified, read:body]; more reports of increased back pain vs no exercise at 6-12 months (RR 4.76); similar risk vs other exercise. Pilates evidence is split [T1-verified, read:body]. Some people prefer movements in one direction; choose what feels available today [inferred:from contested MDT evidence; engine performs no classification].');
   return out;
