@@ -179,8 +179,7 @@ test.fixme('clearing a set count and typing a new one keeps the typed number @cr
   await expect(sets(page).first()).toHaveValue('6');
 });
 
-// App bug: audit() and the weekly table compare against the soft cap of 20, never the band top of 12.
-test.fixme('a novice above the 8-12 set band sees a note @critical', async ({ page }) => {
+test('a novice above the 8-12 set band sees a note @critical', async ({ page }) => {
   await page.goto('/');
   await importText(page, chestProgram({ experience: 'novice' }));
   await expect(chestNotes(page)).toHaveCount(0);

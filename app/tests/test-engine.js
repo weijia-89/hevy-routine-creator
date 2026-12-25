@@ -337,6 +337,58 @@ test('a muscle with zero weekly sets is named with the reason it is empty', () =
   assert(/no exercise in this program/i.test(noteFor(edited, 'Calves').text), 'no reason after a manual removal');
 });
 
+// --- above the weekly band ---------------------------------------------------
+
+// Weekly chest sets spread over enough sessions to stay under the per-session cap.
+function chestProgram(sets, overrides) {
+  const sessions = [];
+  for (let left = sets; left > 0; left -= 10) {
+    sessions.push({ name: `Day ${sessions.length + 1}`, exercises: [{
+      name: 'Chest fly', pattern: 'push', muscle: 'chest', synergists: [], compound: false,
+      sets: Math.min(10, left), repMin: 10, repMax: 15, unit: 'reps', rir: 1, pair: null
+    }] });
+  }
+  return { ...base, format: 'hevy-routine-program/1', sessions, ...overrides };
+}
+
+test('a total above the band top gets one volume note, and the weekly table agrees', () => {
+  const novice = { experience: 'novice' };
+  const priority = { priorityMuscle: 'chest' };
+  const cases = [
+    [12, novice, null, 'inside productive band 8-12'],
+    [13, novice, 'info', 'above productive band 8-12'],
+    [20, novice, 'info', 'above productive band 8-12'],
+    [21, novice, 'flag', 'above the soft cap of 20'],
+    [31, novice, 'flag', 'above the 30-set data limit'],
+    [20, {}, null, 'inside productive band 10-20'],
+    [21, {}, 'flag', 'above the soft cap of 20'],
+    [21, priority, 'info', 'above productive band 10-20'],
+    [42, priority, 'info', 'above productive band 10-20'],
+    [43, priority, 'flag', 'above the 42-set data limit'],
+    [15, { goal: 'maintain' }, 'info', 'above maintenance range 2-6'],
+    [15, { availability: 'reduced' }, null, 'above maintenance range 2-6']
+  ];
+  for (const [sets, overrides, level, status] of cases) {
+    const where = `${sets} sets ${JSON.stringify(overrides)}`;
+    const program = chestProgram(sets, overrides);
+    const notes = audit(program).filter(n => /^Chest: /.test(n.text));
+    assert.deepEqual(notes.map(n => n.level), level ? [level] : [], `${where}: ${notes.map(n => n.text)}`);
+    if (level === 'info') assert(!/no supporting|too (much|many)|harm|risk|injur|should/i.test(notes[0].text), `${where}: ${notes[0].text}`);
+    const table = openPage(JSON.stringify(program)).text('program-area');
+    assert(table.includes(`chest ${sets} ${status}`), `${where}: ${table.match(/chest \d+ [^A-Z]*/)}`);
+  }
+});
+
+test('generated programs get at most one above-band note, and none at the default 3 sessions', () => {
+  let total = 0;
+  eachSetting((s, id) => {
+    const count = noteTexts(generateProgram({ ...s, equipment: FULL, minutesPerSession: 60 })).filter(t => /starting band/.test(t)).length;
+    assert(count <= (s.sessionsPerWeek <= 3 ? 0 : 1), `${id}: ${count} above-band notes`);
+    total += count;
+  });
+  assert(total > 0, 'control: no generated program has the note, so the wording above is stale');
+});
+
 // --- audit constants ---------------------------------------------------------
 
 test('the audit flags a session that goes over the 11-set muscle cap', () => {

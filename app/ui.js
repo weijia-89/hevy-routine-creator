@@ -331,7 +331,7 @@
       else if (v < band[0]) status = isGrowth && v < ENGINE.FLOOR_GROWTH ? 'below the growth floor of ' + ENGINE.FLOOR_GROWTH : 'below ' + bandLabel;
       else if (v > cap) status = 'above the ' + cap + '-set data limit';
       else if (v > softCap) status = 'above the soft cap of ' + softCap;
-      else status = 'inside ' + bandLabel;
+      else status = (v > band[1] ? 'above ' : 'inside ') + bandLabel;
       return h('tr', {},
         h('th', { scope: 'row' }, m),
         h('td', { class: 'num' }, v % 1 === 0 ? v.toFixed(0) : v.toFixed(1)),

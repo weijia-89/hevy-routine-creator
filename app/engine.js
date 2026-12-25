@@ -367,6 +367,8 @@ function audit(program) {
         notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week. Above ${fmtSets(cap)} sets the reviewed data have no supporting zone.` });
       } else if (v > softCap) {
         notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is above the soft cap of ${softCap}; added sets bring smaller returns from here.` });
+      } else if (v > band[1]) {
+        notes.push({ level: 'info', text: `${label}: ${fmtSets(v)} sets per week is above the starting band of ${bandText}. The reviewed data show no cut-off here; each added set brings a slightly smaller gain (brief 02).` });
       }
     }
   }
