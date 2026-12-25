@@ -829,17 +829,49 @@ function hasNumber(v) { return typeof v === 'number' && Number.isFinite(v); }
 
 function hasLoadStep(ex) { return hasNumber(ex.load) && hasNumber(ex.loadStep) && ex.loadStep > 0; }
 
-function keepRir(program, ex) {
-  if (ex.rir === 0 && program.failureOptIn) return;
-  if (!Number.isInteger(ex.rir) || ex.rir < 1) ex.rir = 1;
+function clampRir(program, ex) {
+  if (ex.rir === 0 && program.failureOptIn) return false;
+  if (!Number.isInteger(ex.rir) || ex.rir < 1) {
+    ex.rir = 1;
+    return true;
+  }
+  return false;
 }
 
-function lastRepList(ex) {
-  if (!Array.isArray(ex.lastReps) || !ex.lastReps.length) return null;
-  if (!ex.lastReps.every(n => Number.isInteger(n) && n >= 0 && n <= 600)) return null;
-  const out = [];
-  for (let i = 0; i < ex.sets; i++) out.push(ex.lastReps[Math.min(i, ex.lastReps.length - 1)]);
-  return out;
+function logRirClamp(program, ex, from) {
+  logRow(program, ex.name, 'rir', from, ex.rir,
+    'Failure stays opt-in. The engine clamped the RIR target to 1 because failure was not opted in (brief 03).',
+    '03');
+}
+
+function completeRepList(list, sets) {
+  if (!Array.isArray(list) || list.length !== sets) return null;
+  if (!list.every(n => Number.isInteger(n) && n >= 0 && n <= 600)) return null;
+  return list.slice();
+}
+
+function lastRepList(ex) { return completeRepList(ex.lastReps, ex.sets); }
+
+function lastSessionKey(ex) {
+  return JSON.stringify({
+    lastReps: Array.isArray(ex.lastReps) ? ex.lastReps : null,
+    lastRir: hasNumber(ex.lastRir) ? ex.lastRir : null,
+    lastLoad: hasNumber(ex.lastLoad) ? ex.lastLoad : null
+  });
+}
+
+function sameReps(a, b) {
+  return a.length === b.length && a.every((n, i) => n === b[i]);
+}
+
+function sessionDropped(ex) {
+  const last = completeRepList(ex.lastReps, ex.sets);
+  const prev = completeRepList(ex.prevReps, ex.sets);
+  if (!last || !prev) return false;
+  const lastTotal = last.reduce((sum, n) => sum + n, 0);
+  const prevTotal = prev.reduce((sum, n) => sum + n, 0);
+  if (lastTotal < prevTotal) return true;
+  return sameReps(last, prev) && hasNumber(ex.lastLoad) && hasNumber(ex.prevLoad) && ex.lastLoad < ex.prevLoad;
 }
 
 function easeReps(reps) { return reps.map(n => Math.max(1, n - 1)); }
@@ -850,6 +882,8 @@ function applyRecoveryWeek(program) {
   const copy = cloneProgram(program);
   for (const session of copy.sessions) {
     for (const ex of session.exercises) {
+      const rirFrom = ex.rir;
+      if (clampRir(copy, ex)) logRirClamp(copy, ex, rirFrom);
       const from = ex.sets;
       ex.sets = Math.max(1, Math.ceil(ex.sets / 2));
       logRow(copy, ex.name, 'sets', from, ex.sets,
@@ -865,9 +899,11 @@ function applyProgression(program) {
   const copy = cloneProgram(program);
   for (const session of copy.sessions) {
     for (const ex of session.exercises) {
-      keepRir(copy, ex);
       const last = lastRepList(ex);
       if (!last) continue;
+      if (ex.appliedFrom === lastSessionKey(ex)) continue;
+      const rirFrom = ex.rir;
+      if (clampRir(copy, ex)) logRirClamp(copy, ex, rirFrom);
       const pastTarget = hasNumber(ex.lastRir) && ex.lastRir < ex.rir;
       if (pastTarget) {
         logRow(copy, ex.name, 'rir', ex.rir, ex.rir,
@@ -876,7 +912,17 @@ function applyProgression(program) {
       }
       const allTop = last.every(n => n >= ex.repMax);
       if (allTop) {
-        if (pastTarget) continue;
+        if (pastTarget) {
+          ex.appliedFrom = lastSessionKey(ex);
+          continue;
+        }
+        if (!hasNumber(ex.lastRir)) {
+          logRow(copy, ex.name, 'load', ex.load ?? null, ex.load ?? null,
+            'Every working set reached the top of the range, but last RIR was missing. The load add waits until last RIR is entered.',
+            '03');
+          ex.appliedFrom = lastSessionKey(ex);
+          continue;
+        }
         if (hasLoadStep(ex)) {
           const from = ex.load;
           ex.load = roundLoad(ex.load + ex.loadStep);
@@ -893,6 +939,7 @@ function applyProgression(program) {
             'Every working set reached the top of the range, but no load is stored. The engine does not invent a load number.',
             'roadmap');
         }
+        ex.appliedFrom = lastSessionKey(ex);
         continue;
       }
       const next = last.map(n => (n >= ex.repMax ? ex.repMax : Math.min(ex.repMax, n + 1)));
@@ -901,13 +948,15 @@ function applyProgression(program) {
       logRow(copy, ex.name, 'nextReps', fromReps, next,
         'At least one working set finished below the top of the range. Double progression adds one rep on unfinished sets and keeps load. Adds stop at the top of the range.',
         'roadmap');
+      ex.appliedFrom = lastSessionKey(ex);
     }
   }
   return copy;
 }
 
 function easeExercise(copy, ex, reason, brief) {
-  keepRir(copy, ex);
+  const rirFrom = ex.rir;
+  if (clampRir(copy, ex)) logRirClamp(copy, ex, rirFrom);
   if (hasLoadStep(ex)) {
     const from = ex.load;
     ex.load = Math.max(0, roundLoad(ex.load - ex.loadStep));
@@ -940,15 +989,11 @@ function applyFatigueEase(program) {
   return copy;
 }
 
-function hasTwoSessions(ex) {
-  return Array.isArray(ex.lastReps) && ex.lastReps.length > 0 && Array.isArray(ex.prevReps) && ex.prevReps.length > 0;
-}
-
 function applyTwoSessionDrop(program) {
   const copy = cloneProgram(program);
   for (const session of copy.sessions) {
     for (const ex of session.exercises) {
-      if (!hasTwoSessions(ex)) continue;
+      if (!sessionDropped(ex)) continue;
       easeExercise(copy, ex,
         'User-entered two-session drop: ease the next session by one load step (brief 05). This is a one-session cut, not a scheduled rest week.',
         '05');
@@ -1043,7 +1088,8 @@ const EXERCISE_FIELDS = [
   ['lastLoad', optional(Number.isFinite), 'a number'],
   ['prevReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
   ['prevLoad', optional(Number.isFinite), 'a number'],
-  ['nextReps', optional(isListOf(isWhole(1, 600))), 'a list of whole numbers from 1 to 600']
+  ['nextReps', optional(isListOf(isWhole(1, 600))), 'a list of whole numbers from 1 to 600'],
+  ['appliedFrom', optional(isText), 'text']
 ];
 
 function fieldError(where, item, fields) {

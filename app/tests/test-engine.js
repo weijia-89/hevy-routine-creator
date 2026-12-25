@@ -1118,6 +1118,71 @@ test('canonical liability line stays on the page after progression copy', () => 
   assert(/no scheduled deloads/i.test(page));
 });
 
+test('two-session drop ignores equal or improved sessions', () => {
+  const improved = liftProgram({
+    load: 60, loadStep: 2.5, lastReps: [10, 10, 10], prevReps: [8, 8, 8], lastLoad: 60, prevLoad: 60
+  });
+  const afterImproved = ENGINE.applyTwoSessionDrop(improved);
+  assert.equal(firstEx(afterImproved).load, 60);
+  assert.equal(firstEx(afterImproved).nextReps, undefined);
+  const equal = liftProgram({
+    load: 60, loadStep: 2.5, lastReps: [8, 8, 8], prevReps: [8, 8, 8], lastLoad: 60, prevLoad: 60
+  });
+  const afterEqual = ENGINE.applyTwoSessionDrop(equal);
+  assert.equal(firstEx(afterEqual).load, 60);
+  assert.equal(firstEx(afterEqual).nextReps, undefined);
+  const sameRepsLowerLoad = liftProgram({
+    load: 60, loadStep: 2.5, lastReps: [8, 8, 8], prevReps: [8, 8, 8], lastLoad: 55, prevLoad: 60
+  });
+  const afterLoadDrop = ENGINE.applyTwoSessionDrop(sameRepsLowerLoad);
+  assert.equal(firstEx(afterLoadDrop).load, 57.5);
+});
+
+test('progression without last-session data does not rewrite RIR', () => {
+  const before = liftProgram({ rir: 0, load: 60, loadStep: 2.5 }, { failureOptIn: false });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).rir, 0);
+  assert.equal(firstEx(after).load, 60);
+  assert.equal(logRows(after).length, 0);
+});
+
+test('rest action logs an RIR clamp', () => {
+  const before = liftProgram({ rir: 0, load: 60, loadStep: 2.5, lastReps: [8, 8, 8] }, { failureOptIn: false });
+  const after = ENGINE.applyFatigueEase(before);
+  assert.equal(firstEx(after).rir, 1);
+  assert(logRows(after).some(r => r.field === 'rir' && r.from === 0 && r.to === 1));
+});
+
+test('progression requires one last-rep value per working set', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [10], lastRir: 1, lastLoad: 60 });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).load, 60);
+  assert.equal(firstEx(after).nextReps, undefined);
+  assert.deepEqual(firstEx(after).lastReps, [10]);
+});
+
+test('second apply without a new last session does not add load again', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [10, 10, 10], lastRir: 1, lastLoad: 60 });
+  const once = ENGINE.applyProgression(before);
+  assert.equal(firstEx(once).load, 62.5);
+  const twice = ENGINE.applyProgression(once);
+  assert.equal(firstEx(twice).load, 62.5);
+  firstEx(twice).lastReps = [6, 6, 6];
+  firstEx(twice).lastRir = 2;
+  firstEx(twice).lastLoad = 62.5;
+  const nextSession = ENGINE.applyProgression(twice);
+  assert.deepEqual(firstEx(nextSession).nextReps, [7, 7, 7]);
+});
+
+test('load add waits for last RIR', () => {
+  const before = liftProgram({ load: 60, loadStep: 2.5, lastReps: [10, 10, 10], lastLoad: 60 });
+  const after = ENGINE.applyProgression(before);
+  assert.equal(firstEx(after).load, 60);
+  assert.notDeepEqual(firstEx(after).nextReps, [6, 6, 6]);
+  assert(logRows(after).some(r => /last RIR/i.test(r.reason)));
+  assert(!logRows(after).some(r => /at or easier than the target RIR/i.test(r.reason)));
+});
+
 let pass = 0;
 let fail = 0;
 for (const [name, fn] of tests) {

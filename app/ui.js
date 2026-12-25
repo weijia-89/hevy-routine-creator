@@ -537,18 +537,28 @@
     if (el) el.textContent = text;
   }
 
-  function anyLastReps() {
-    return program.sessions.some(s => s.exercises.some(e => Array.isArray(e.lastReps) && e.lastReps.length));
+  function completeLastReps(ex) {
+    return Array.isArray(ex.lastReps) && ex.lastReps.length === ex.sets;
+  }
+
+  function anyCompleteLastReps() {
+    return program.sessions.some(s => s.exercises.some(completeLastReps));
   }
 
   document.getElementById('apply-progression-btn').addEventListener('click', () => {
     if (!program) return;
     if (!window.confirm('Apply double progression from the last-session numbers you entered? Reps rise inside the stored range; at the top of the range the engine adds one load step when a load is stored. Effort targets stay as they are (brief 03).')) return;
-    if (!anyLastReps()) {
-      setProgressionMsg('Enter last-session reps to apply the scheme. Nothing was changed.');
+    if (!anyCompleteLastReps()) {
+      setProgressionMsg('Enter one last-session rep value per working set. Nothing was changed.');
       return;
     }
+    const before = JSON.stringify(program.progressionLog || []);
     program = ENGINE.applyProgression(program);
+    if (JSON.stringify(program.progressionLog || []) === before) {
+      setProgressionMsg('Enter a new last session before applying progression again. Nothing was changed.');
+      render();
+      return;
+    }
     setProgressionMsg('Progression applied. The log lists every change and why.');
     render();
   });
@@ -564,12 +574,18 @@
   document.getElementById('drop-btn').addEventListener('click', () => {
     if (!program) return;
     if (!window.confirm('Ease the next session by one load step for a user-entered two-session drop? Enter last-session and previous-session reps first. This follows brief 05 and is not a scheduled rest week.')) return;
-    const ready = program.sessions.some(s => s.exercises.some(e => Array.isArray(e.lastReps) && e.lastReps.length && Array.isArray(e.prevReps) && e.prevReps.length));
+    const ready = program.sessions.some(s => s.exercises.some(e => Array.isArray(e.lastReps) && e.lastReps.length === e.sets && Array.isArray(e.prevReps) && e.prevReps.length === e.sets));
     if (!ready) {
-      setProgressionMsg('Enter last-session and previous-session reps to apply a two-session drop. Nothing was changed.');
+      setProgressionMsg('Enter one last-session and previous-session rep value per working set. Nothing was changed.');
       return;
     }
+    const before = JSON.stringify({ log: program.progressionLog || [], sessions: program.sessions });
     program = ENGINE.applyTwoSessionDrop(program);
+    if (JSON.stringify({ log: program.progressionLog || [], sessions: program.sessions }) === before) {
+      setProgressionMsg('No drop was entered. Nothing was changed.');
+      render();
+      return;
+    }
     setProgressionMsg('Two-session drop ease applied. The log lists every change and why.');
     render();
   });
