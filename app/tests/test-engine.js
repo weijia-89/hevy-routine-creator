@@ -577,12 +577,16 @@ test('regression: recovery week halves every exercise and clears trims', () => {
 });
 
 test('regression: the older-adult reduced floor uses 2-3 hard sets per pattern', () => {
-  const program = generateProgram({ ...base, availability: 'reduced', olderFloor: true, sessionsPerWeek: 2 });
+  const settings = { ...base, availability: 'reduced', sessionsPerWeek: 2 };
+  const older = generateProgram({ ...settings, olderFloor: true });
+  const young = generateProgram({ ...settings, olderFloor: false });
   const floor = ENGINE.REDUCED_FLOOR_OLDER;
-  const p = ENGINE.weeklyPatternTotals(program);
+  const p = ENGINE.weeklyPatternTotals(older);
+  const y = ENGINE.weeklyPatternTotals(young);
   for (const label of ['push', 'pull', 'squat', 'hinge', 'core']) {
     assert(p[label] >= floor.setsPerPattern[0], `${label}: ${p[label]}`);
     assert(p[label] <= floor.setsPerPattern[1] + 2, `${label}: ${p[label]}`);
+    assert(p[label] > y[label], `${label}: older ${p[label]} is not above young ${y[label]}`);
   }
 });
 
