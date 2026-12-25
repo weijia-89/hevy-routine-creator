@@ -698,6 +698,9 @@ test('docs: every named industry tie carries a source URL, an access date and on
   for (const l of lines) assert(/https:\/\//.test(l) && /accessed 2026-\d\d-\d\d/.test(l) && /Zourdos/.test(l), `unsourced tie: ${l.slice(0, 120)}`);
   assert(!/The sources name him, not his co-authors/.test(doc), 'false claim that only Zourdos is named');
   assert(doc.includes('REMMERT2025'), 'REMMERT2025 missing from independence note');
+  const remmert = doc.split('\n').filter(l => /REMMERT2025/.test(l)).join('\n');
+  assert(/Not applicable/.test(remmert), 'REMMERT2025 funding declaration missing');
+  assert(/coaches and writers in the fitness industry/.test(remmert), 'REMMERT2025 conflict declaration missing');
   assert(/Hinson, Zac P\. Robinson, Joshua C\. Pelland and Jacob F\. Remmert/.test(doc), 'Tonal ACSM co-authors missing from CV citation');
   const row = (id) => doc.slice(doc.indexOf(`### ${id}`)).split('\n').find(l => l.startsWith('- Independence/COI'));
   assert(/Refalo, Jukic and Steele/.test(row('ROBINSON2024')), 'ROBINSON2024 does not separate the three authors who declare no conflict');

@@ -42,6 +42,17 @@ test('remove drops only the chosen exercise', async ({ page }) => {
   expect(left).toEqual(names.filter((_, i) => i !== targetIndex));
 });
 
+test('adding an exercise clears that session\'s trim notes', async ({ page }) => {
+  await page.locator('#set-minutes').fill('30');
+  await page.locator('#generate-btn').click();
+  await expect(page.locator('#notes-box')).toContainText(/When generated, Session 1 was trimmed/);
+  const session = page.locator('.session').first();
+  await session.getByText('Add exercise').click();
+  await session.locator('.add-ex-form select').first().selectOption('facepull');
+  await session.getByRole('button', { name: 'Add to session' }).click();
+  await expect(page.locator('#notes-box')).not.toContainText(/When generated, Session 1 was trimmed/);
+});
+
 test('failure RIR stays blocked until opt-in', async ({ page }) => {
   await page.locator('#generate-btn').click();
   const rir = page.getByLabel('Effort, reps in reserve').first();

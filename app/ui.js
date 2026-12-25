@@ -340,6 +340,7 @@
       } else {
         ex = ENGINE.fromLibrary(v, program.goal, { sets: 3 });
       }
+      dropTrimsForSession(si);
       program.sessions[si].exercises.push(ex);
       msg.textContent = '';
       render();

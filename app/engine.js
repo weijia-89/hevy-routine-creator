@@ -26,7 +26,7 @@ Program file format: hevy-routine-program/1
   "priorityMuscle": "" | muscle name,
   "equipment": ["barbell", ...],     // inventory the generator may draw on
   "avoid": ["Barbell row", ...],     // movement names, ids or patterns excluded from generation
-  "minutesPerSession": 60,           // per-session limit on the rough estimate; null means no limit
+  "minutesPerSession": 65,           // per-session limit on the rough estimate; null means no limit
   "trims": [{ "session": "Session 1", "name": "Crunch", "from": 3, "to": 1 }],  // what the limit cut; to 0 = removed
   "sessions": [
     {
