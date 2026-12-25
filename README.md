@@ -107,7 +107,7 @@ professional before you start an exercise program.
 
 ## Program designer
 
-The designer in `app/` can reorder sessions and exercises. Import is refused when the file is incomplete.
+The designer in `app/` can reorder sessions and exercises. Import is refused when the file is incomplete. The library includes brief 08–10 resistance options; the engine never assesses injuries.
 
 ## License
 

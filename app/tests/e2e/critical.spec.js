@@ -214,3 +214,60 @@ test('a novice above the 8-12 set band sees a note @critical', async ({ page }) 
   await expect(weeklySets(page, 'chest')).toHaveText('15');
   await expect(chestNotes(page)).toHaveCount(1);
 });
+
+const LIABILITY = 'Persistent or worsening symptoms route to a qualified professional; the engine never assesses injuries.';
+
+test('Avoid hint and footer carry the canonical liability sentence @critical', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('group', { name: 'Avoid' })).toContainText(LIABILITY);
+  await expect(page.locator('.site-footer')).toContainText(LIABILITY);
+  await expect(page.locator('.lede')).not.toContainText(/seven evidence briefs/i);
+});
+
+test('bodyweight-only generate covers pull and hinge @critical', async ({ page }) => {
+  await page.goto('/');
+  const equipment = page.getByRole('group', { name: 'Equipment' });
+  for (const name of ['Barbell', 'Dumbbells', 'Bands', 'Bench', 'Gym machines and cables']) {
+    await equipment.getByRole('checkbox', { name }).uncheck();
+  }
+  await generate(page);
+  await expect(page.locator('#generate-msg')).toBeEmpty();
+  await expect(page.getByLabel('Session name')).not.toHaveCount(0);
+  const names = await exerciseNames(page);
+  expect(names.some(name => /pull-up|inverted row/i.test(name))).toBeTruthy();
+  expect(names.some(name => /back extension|nordic curl|split squat/i.test(name))).toBeTruthy();
+});
+
+test('user can add Front plank from the library @critical', async ({ page }) => {
+  await page.goto('/');
+  await generate(page);
+  const namesBefore = await exerciseNames(page);
+  expect(namesBefore).not.toContain('Front plank');
+  const session = page.locator('.session').first();
+  await session.getByText('Add exercise').click();
+  const select = session.locator('.add-ex-form select').first();
+  await expect(select.locator('option', { hasText: 'Band row' })).toHaveCount(1);
+  await expect(select.locator('option', { hasText: 'Pull-up' })).toHaveCount(1);
+  await expect(select.locator('option', { hasText: 'Front plank' })).toHaveCount(1);
+  await expect(select.locator('option', { hasText: 'Band pull-apart' })).toHaveCount(1);
+  await select.selectOption('plank');
+  await session.getByRole('button', { name: 'Add to session' }).click();
+  expect(await exerciseNames(page)).toContain('Front plank');
+});
+
+test('generated page copy stays off banned labels and shows optional notes @critical', async ({ page }) => {
+  await page.goto('/');
+  await generate(page);
+  const body = await page.locator('body').innerText();
+  expect(body).not.toMatch(/corrective|rehab|therapeutic|fixes back pain|fixes shoulder pain/i);
+  const why = page.locator('.why');
+  await expect(why).toContainText(/brief 10/);
+  await expect(why).toContainText(/walking/i);
+  await expect(why).toContainText(/yoga/i);
+  await expect(why).toContainText(/Pilates/);
+  await expect(why).not.toContainText(/prevents back pain|best exercise for back/i);
+  const names = await exerciseNames(page);
+  for (const banned of ['Walking', 'Yoga', 'Pilates', 'Cat-camel', 'McKenzie']) {
+    expect(names.join('\n')).not.toMatch(new RegExp(banned, 'i'));
+  }
+});

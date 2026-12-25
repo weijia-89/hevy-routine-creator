@@ -12,6 +12,9 @@ Rule sources:
   brief 04  docs/evidence/04-frequency-at-equal-volume.md
   brief 05  docs/evidence/05-deloads-and-autoregulation.md
   brief 07  docs/evidence/07-minimum-effective-dose.md
+  brief 08  docs/evidence/08-lbp-movement-options.md
+  brief 09  docs/evidence/09-shoulder-strengthening-options.md
+  brief 10  docs/evidence/10-back-strengthening-options.md
 
 Program file format: hevy-routine-program/1
 {
@@ -116,8 +119,29 @@ const EXERCISE_LIBRARY = [
   { id: 'hipthrust', name: 'Hip thrust', pattern: 'hinge', muscle: 'glutes', synergists: ['hamstrings'], compound: true, equipment: [['barbell', 'bench']] },
   { id: 'legcurl', name: 'Leg curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false, equipment: [['machine'], ['bands']] },
   { id: 'crunch', name: 'Crunch', pattern: 'core', muscle: 'core', synergists: [], compound: false, equipment: [['bodyweight']] },
-  { id: 'deadbug', name: 'Dead bug', pattern: 'core', muscle: 'core', synergists: [], compound: false, equipment: [['bodyweight']] }
+  { id: 'deadbug', name: 'Dead bug', pattern: 'core', muscle: 'core', synergists: [], compound: false, equipment: [['bodyweight']] },
+  { id: 'bandrow', name: 'Band row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, generate: true, equipment: [['bands']] },
+  { id: 'cablerow', name: 'Seated cable row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, generate: true, equipment: [['machine']] },
+  { id: 'pullup', name: 'Pull-up', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, generate: true, equipment: [['bodyweight']] },
+  { id: 'invertedrow', name: 'Inverted row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, generate: true, equipment: [['bodyweight']] },
+  { id: 'backext', name: 'Back extension', pattern: 'hinge', muscle: 'back', synergists: ['glutes'], compound: true, generate: true, equipment: [['bodyweight']] },
+  { id: 'plank', name: 'Front plank', pattern: 'core', muscle: 'core', synergists: [], compound: false, generate: false, equipment: [['bodyweight']] },
+  { id: 'sideplank', name: 'Side plank', pattern: 'core', muscle: 'core', synergists: [], compound: false, generate: false, equipment: [['bodyweight']] },
+  { id: 'birddog', name: 'Bird dog', pattern: 'core', muscle: 'core', synergists: [], compound: false, generate: false, equipment: [['bodyweight']] },
+  { id: 'pallof', name: 'Pallof press', pattern: 'core', muscle: 'core', synergists: [], compound: false, generate: false, equipment: [['bands'], ['bodyweight']] },
+  { id: 'pullapart', name: 'Band pull-apart', pattern: 'pull', muscle: 'shoulders', synergists: [], compound: false, generate: false, equipment: [['bands']] },
+  { id: 'bander', name: 'Band external rotation', pattern: 'pull', muscle: 'shoulders', synergists: [], compound: false, generate: false, equipment: [['bands']] },
+  { id: 'siderot', name: 'Side-lying dumbbell external rotation', pattern: 'pull', muscle: 'shoulders', synergists: [], compound: false, generate: false, equipment: [['dumbbell']] },
+  { id: 'proneytw', name: 'Prone Y-T-W', pattern: 'pull', muscle: 'shoulders', synergists: [], compound: false, generate: false, equipment: [['bodyweight'], ['dumbbell']] },
+  { id: 'wallslide', name: 'Wall slide', pattern: 'push', muscle: 'shoulders', synergists: [], compound: false, generate: false, equipment: [['bodyweight']] },
+  { id: 'pushupplus', name: 'Push-up plus', pattern: 'push', muscle: 'chest', synergists: ['triceps', 'shoulders'], compound: false, generate: false, equipment: [['bodyweight']] },
+  { id: 'goodmorning', name: 'Good morning', pattern: 'hinge', muscle: 'hamstrings', synergists: ['back', 'glutes'], compound: true, generate: false, equipment: [['barbell'], ['bands']] },
+  { id: 'nordic', name: 'Nordic curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false, generate: false, equipment: [['bodyweight']] }
 ];
+
+const BRIEF_08_IDS = ['deadbug', 'plank', 'sideplank', 'birddog', 'pallof', 'rdl'];
+const BRIEF_09_IDS = ['ohp', 'bench', 'incline', 'pushup', 'dbrow', 'facepull', 'pullapart', 'bander', 'siderot', 'proneytw', 'wallslide', 'pushupplus'];
+const BRIEF_10_IDS = ['dbrow', 'row', 'csrow', 'pulldown', 'facepull', 'deadlift', 'rdl', 'hipthrust', 'legcurl', 'bandrow', 'cablerow', 'pullup', 'invertedrow', 'backext', 'plank', 'birddog', 'goodmorning', 'nordic'];
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 
@@ -333,7 +357,7 @@ function whyUntrained(program, m) {
   if (program.sessions.some(s => s.exercises.some(trains))) {
     return `its sets sit above ${HARD_SET_RIR_MAX} RIR, so they do not count as hard sets`;
   }
-  const options = EXERCISE_LIBRARY.filter(trains);
+  const options = EXERCISE_LIBRARY.filter(e => trains(e) && e.generate !== false);
   if ((program.trims || []).some(t => t.to === 0 && options.some(e => e.name === t.name))) {
     return `the ${program.minutesPerSession}-minute budget left no room for it`;
   }
@@ -560,6 +584,18 @@ function whyThisProgram(program) {
   out.push(`Frequency (brief 04): treated as scheduling only. The weekly set budget is spread across sessions (default two per muscle, at most ${SESSION_MUSCLE_CAP} hard sets per muscle per session); the spread itself carries no growth claim.`);
   out.push('Supersets (brief 01): straight sets are the default. Superset pairs are agonist-antagonist only (push with pull, squat with hinge); matched-volume trials show equal hypertrophy with about one-third to one-half less session time (36% in the matched trial).');
   out.push('Rest (brief 05): no scheduled deloads. Trials show no adaptive benefit from planned deload weeks at tested volumes; rest stays user-initiated through the recovery-week action, which halves sets and keeps loads.');
+  const used = new Set((program.sessions || []).flatMap(s => (s.exercises || []).map(e => e.name)));
+  const usesBrief = ids => EXERCISE_LIBRARY.some(e => ids.includes(e.id) && used.has(e.name));
+  if (usesBrief(BRIEF_08_IDS)) {
+    out.push('Core and trunk options (brief 08): offered for pattern coverage plus user preference, never as the correct back program. Motor-control exercise is not clinically more effective than other exercises (Saragiotto 2016) [T1-verified, read:abstract+partial body]. Named library movements are examples [inferred:not taken from the cited reviews].');
+  }
+  if (usesBrief(BRIEF_09_IDS)) {
+    out.push('Shoulder work from brief 09 is optional accessories. Band pull-apart activation is EMG-backed [T2-verified EMG, read:body]; outcome evidence for pull-aparts and face pulls is [unknown]. External-rotation programs raise ER strength in healthy adults [T2-verified, read:body]; no clear gain over usual sport training [T1-verified, read:body]; benefit over general strength training [unknown]. Prone Y-T-W activation [T2-verified EMG, read:abstract]; carry-over [inferred:extrapolation]; added-benefit [contested].');
+  }
+  if (usesBrief(BRIEF_10_IDS)) {
+    out.push('Back compounds (brief 10): pulling choice rests on mechanism plus EMG [emerging: mechanism + EMG only] [E12, E13]. The load-bearing claim is [mixed]. Band row [speculative: mechanism extrapolation]. Back extension [speculative: the cited lumbar-extension growth trials used a machine; substitute variant] [E17, E18] [mixed, weak for free-weight variants].');
+  }
+  out.push('Optional extras outside the resistance library: walking, yoga, Pilates, and directional mobility are user-chosen. Walking plus education lengthened time to recurrence in one trial [T2-verified, read:body]; offering walking without education is [inferred:from a combined intervention] and cannot support a prevention promise from walking alone. Yoga vs other exercise is uncertain [T1-verified, read:body]; more reports of increased back pain vs no exercise at 6-12 months (RR 4.76); similar risk vs other exercise. Pilates evidence is split [T1-verified, read:body]. Some people prefer movements in one direction; choose what feels available today [inferred:from contested MDT evidence; engine performs no classification].');
   return out;
 }
 
@@ -596,9 +632,21 @@ function pushupOnlyIfNeeded(lib) {
   return loadedPush ? lib.filter(e => e.id !== 'pushup') : lib;
 }
 
+function generateLib(settings) {
+  const owned = EXERCISE_LIBRARY.filter(e => isOwned(settings, e) && !isAvoided(settings, e));
+  const lib = owned.filter(e => e.generate !== false);
+  // Nordic stays manual unless bodyweight-only generation has no other hamstring primary.
+  const bodyweightOnly = Array.isArray(settings.equipment) && settings.equipment.length === 0;
+  if (bodyweightOnly && !lib.some(e => e.muscle === 'hamstrings')) {
+    const nordic = owned.find(e => e.id === 'nordic');
+    if (nordic) lib.push(nordic);
+  }
+  return pushupOnlyIfNeeded(lib);
+}
+
 function generateProgram(settings) {
   const n = clamp(settings.sessionsPerWeek, 1, 6);
-  const lib = pushupOnlyIfNeeded(EXERCISE_LIBRARY.filter(e => isOwned(settings, e) && !isAvoided(settings, e)));
+  const lib = generateLib(settings);
   requirePatternCoverage(lib);
   const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
   const sessions = onFloor ? floorSessions(settings, n, lib) : growthSessions(settings, n, lib);

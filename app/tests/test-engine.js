@@ -28,11 +28,11 @@ const FULL = ['barbell', 'dumbbell', 'bands', 'bench', 'machine'];
 // `never` lists movements the inventory cannot perform, written independently of the library data.
 const INVENTORIES = {
   full: { equipment: FULL, never: /^$/ },
-  'bands-only': { equipment: ['bands'], never: /barbell|dumbbell|leg press|leg extension|back squat|^deadlift|overhead press|hip thrust|hammer|chest-supported|^dip/i },
-  'dumbbell-only': { equipment: ['dumbbell'], never: /barbell|incline|leg press|leg extension|back squat|^deadlift|hip thrust|pulldown|pushdown|face pull|leg curl|chest-supported|^dip/i },
-  'dumbbell+bench': { equipment: ['dumbbell', 'bench'], never: /barbell|leg press|leg extension|back squat|^deadlift|hip thrust|pulldown|pushdown|face pull|leg curl|^dip/i },
-  'machine-only': { equipment: ['machine'], never: /barbell|dumbbell|back squat|deadlift|overhead press|hip thrust|hammer|chest-supported/i },
-  'bodyweight-only': { equipment: [], blocked: /^Error: Cannot generate a program: .*\bpull\b/ }
+  'bands-only': { equipment: ['bands'], never: /barbell|dumbbell|leg press|leg extension|back squat|^deadlift|overhead press|hip thrust|hammer|chest-supported|^dip|seated cable row|side-lying/i },
+  'dumbbell-only': { equipment: ['dumbbell'], never: /barbell|incline|leg press|leg extension|back squat|^deadlift|hip thrust|pulldown|pushdown|face pull|leg curl|chest-supported|^dip|band row|band pull-apart|band external|seated cable row/i },
+  'dumbbell+bench': { equipment: ['dumbbell', 'bench'], never: /barbell|leg press|leg extension|back squat|^deadlift|hip thrust|pulldown|pushdown|face pull|leg curl|^dip|band row|band pull-apart|band external|seated cable row/i },
+  'machine-only': { equipment: ['machine'], never: /barbell|dumbbell|back squat|deadlift|overhead press|hip thrust|hammer|chest-supported|band row|band pull-apart|band external|side-lying/i },
+  'bodyweight-only': { equipment: [], never: /barbell|dumbbell|band|machine|cable|leg press|leg extension|back squat|^deadlift|overhead press|hip thrust|hammer|chest-supported|^dip|pulldown|pushdown|face pull|leg curl|incline|bench press|seated cable|side-lying|good morning/i }
 };
 
 const names = (session) => session.exercises.map(e => e.name);
@@ -689,6 +689,174 @@ test('regression: editing clears stale trims for that session', () => {
   program.sessions[0].exercises[0].sets += 1;
   program.trims = program.trims.filter(t => t.session !== program.sessions[0].name);
   assert(!noteTexts(program).some(t => /was trimmed/.test(t) && t.includes(program.sessions[0].name)));
+});
+
+const EXISTING_IDS = ['bench', 'incline', 'dip', 'pushup', 'ohp', 'latraise', 'pushdown', 'row', 'dbrow', 'pulldown', 'csrow', 'facepull', 'curl', 'hammer', 'squat', 'legpress', 'split', 'legext', 'calf', 'deadlift', 'rdl', 'hipthrust', 'legcurl', 'crunch', 'deadbug'];
+const NEW_LIBRARY = {
+  bandrow: { name: 'Band row', equipment: [['bands']], generate: true },
+  cablerow: { name: 'Seated cable row', equipment: [['machine']], generate: true },
+  pullup: { name: 'Pull-up', equipment: [['bodyweight']], generate: true },
+  invertedrow: { name: 'Inverted row', equipment: [['bodyweight']], generate: true },
+  backext: { name: 'Back extension', equipment: [['bodyweight']], generate: true },
+  plank: { name: 'Front plank', equipment: [['bodyweight']], generate: false },
+  sideplank: { name: 'Side plank', equipment: [['bodyweight']], generate: false },
+  birddog: { name: 'Bird dog', equipment: [['bodyweight']], generate: false },
+  pallof: { name: 'Pallof press', equipment: [['bands'], ['bodyweight']], generate: false },
+  pullapart: { name: 'Band pull-apart', equipment: [['bands']], generate: false },
+  bander: { name: 'Band external rotation', equipment: [['bands']], generate: false },
+  siderot: { name: 'Side-lying dumbbell external rotation', equipment: [['dumbbell']], generate: false },
+  proneytw: { name: 'Prone Y-T-W', equipment: [['bodyweight'], ['dumbbell']], generate: false },
+  wallslide: { name: 'Wall slide', equipment: [['bodyweight']], generate: false },
+  pushupplus: { name: 'Push-up plus', equipment: [['bodyweight']], generate: false },
+  goodmorning: { name: 'Good morning', equipment: [['barbell'], ['bands']], generate: false },
+  nordic: { name: 'Nordic curl', equipment: [['bodyweight']], generate: false }
+};
+const MANUAL_NAMES = ['Front plank', 'Side plank', 'Bird dog', 'Pallof press', 'Band pull-apart', 'Band external rotation', 'Side-lying dumbbell external rotation', 'Prone Y-T-W', 'Wall slide', 'Push-up plus', 'Good morning', 'Nordic curl'];
+const LIABILITY = 'Persistent or worsening symptoms route to a qualified professional; the engine never assesses injuries.';
+const BANNED = /corrective|rehab|rehabilitation|therapeutic|therapy|diagnose|diagnosis|McKenzie|directional preference|fixes back pain|fixes shoulder pain|back-safe|injury prevention/i;
+const libById = (id) => ENGINE.EXERCISE_LIBRARY.find(e => e.id === id);
+const owns = (equipment, entry) => {
+  const inventory = [...equipment, 'bodyweight'];
+  return entry.equipment.some(items => items.every(item => inventory.includes(item)));
+};
+const whyText = (program) => whyThisProgram(program).join('\n');
+const withLibraryMove = (id) => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  program.sessions[0].exercises.push(ENGINE.fromLibrary(id, 'hypertrophy'));
+  return program;
+};
+
+test('library contains every brief 08-10 surviving id with the listed equipment', () => {
+  assert.equal(ENGINE.EXERCISE_LIBRARY.length, 42);
+  for (const [id, want] of Object.entries(NEW_LIBRARY)) {
+    const row = libById(id);
+    assert(row, `missing ${id}`);
+    assert.equal(row.name, want.name);
+    assert.deepEqual(row.equipment, want.equipment);
+    assert.equal(row.generate !== false, want.generate, `${id} generate flag`);
+  }
+  assert.equal(ENGINE.EXERCISE_LIBRARY.filter(e => e.id === 'pullup').length, 1);
+  assert.equal(ENGINE.EXERCISE_LIBRARY.filter(e => e.id === 'proneytw').length, 1);
+});
+
+test('library keeps the existing 25 ids and omits excluded candidates', () => {
+  const ids = ENGINE.EXERCISE_LIBRARY.map(e => e.id);
+  for (const id of EXISTING_IDS) assert(ids.includes(id), `dropped ${id}`);
+  const blob = ENGINE.EXERCISE_LIBRARY.map(e => `${e.id} ${e.name}`).join('\n');
+  for (const banned of ['trap-bar', 'trap bar', 'lumbar-extension', 'walking', 'yoga', 'pilates', 'press-up', 'cat-camel', 'mckenzie', 'kettlebell']) {
+    assert(!blob.toLowerCase().includes(banned), `library contains ${banned}`);
+  }
+});
+
+test('bodyweight-only generation succeeds and includes a pull and a hinge', () => {
+  const program = generateProgram({ ...base, equipment: [] });
+  for (const session of program.sessions) assert.deepEqual(missingFrom(session), []);
+  const generated = allNames(program);
+  assert(generated.some(n => /pull-up|inverted row/i.test(n)), generated.join());
+  assert(generated.some(n => /back extension|nordic curl|romanian|deadlift|hip thrust/i.test(n)), generated.join());
+});
+
+test('bodyweight-only generation covers hamstrings, using Nordic only if needed', () => {
+  const program = generateProgram({ ...base, equipment: [] });
+  const ham = muscleSets(program.sessions).hamstrings || 0;
+  assert(ham > 0, `hamstrings weekly sets ${ham}`);
+});
+
+test('band-only inventories own Band row and never generate barbell names', () => {
+  const row = libById('bandrow');
+  assert(row && owns(['bands'], row));
+  const program = generateProgram({ ...base, equipment: ['bands'], sessionsPerWeek: 6 });
+  assert(!allNames(program).some(n => /barbell/i.test(n)), allNames(program).join());
+});
+
+test('dumbbell-only owns Side-lying dumbbell external rotation and bands-only does not', () => {
+  const row = libById('siderot');
+  assert(row);
+  assert(owns(['dumbbell'], row));
+  assert(!owns(['bands'], row));
+});
+
+test('default full-equipment generation does not insert the twelve manual accessories', () => {
+  eachSetting((s, id) => {
+    if (s.goal === 'maintain' || s.availability === 'reduced') return;
+    const generated = allNames(generateProgram({ ...s, equipment: FULL }));
+    for (const name of MANUAL_NAMES) assert(!generated.includes(name), `${id} inserted ${name}`);
+  });
+});
+
+test('fromLibrary returns a manual accessory the user can add', () => {
+  const plank = ENGINE.fromLibrary('plank', 'hypertrophy');
+  assert.equal(plank.name, 'Front plank');
+  assert.equal(plank.pattern, 'core');
+  assert.equal(plank.muscle, 'core');
+});
+
+test('avoid list matches new names band row, pull-up, Pallof and Y-T-W', () => {
+  const cases = {
+    'band row': 'Band row',
+    'pull-up': 'Pull-up',
+    Pallof: 'Pallof press',
+    'Y-T-W': 'Prone Y-T-W'
+  };
+  for (const [entry, gone] of Object.entries(cases)) {
+    const program = generateProgram({ ...base, equipment: FULL, sessionsPerWeek: 6, avoid: [entry] });
+    assert(!allNames(program).includes(gone), `avoiding "${entry}" kept ${gone}`);
+    assert(noteTexts(program).some(t => t.includes(`"${entry}" excludes`) && t.includes(gone)), `"${entry}" did not list ${gone}`);
+  }
+  const bw = generateProgram({ ...base, equipment: [], avoid: ['Pull-up'] });
+  assert(!allNames(bw).includes('Pull-up'));
+  assert(allNames(bw).some(n => /inverted row/i.test(n)), allNames(bw).join());
+});
+
+test('why block cites brief 08, 09 or 10 with un-upgraded tags when those movements are present', () => {
+  const core = whyText(withLibraryMove('plank'));
+  assert(/brief 08/.test(core) && /T1-verified/.test(core), core);
+  assert(/not clinically more effective than other exercises/i.test(core), core);
+  const deadbug = whyText(withLibraryMove('deadbug'));
+  assert(/brief 08/.test(deadbug) && /T1-verified/.test(deadbug), deadbug);
+  const shoulder = whyText(withLibraryMove('pullapart'));
+  assert(/brief 09/.test(shoulder), shoulder);
+  assert(/optional accessor/i.test(shoulder), shoulder);
+  const face = whyText(withLibraryMove('facepull'));
+  assert(/brief 09/.test(face), face);
+  const back = whyText(withLibraryMove('bandrow'));
+  assert(/brief 10/.test(back), back);
+  assert(/speculative/.test(back), back);
+  const defaults = whyText(generateProgram({ ...base, equipment: FULL }));
+  assert(/brief 10/.test(defaults), defaults);
+  assert(!/\[consensus\].*band row|band row.*\[consensus\]/i.test(defaults));
+});
+
+test('why block optional notes name walking, yoga, Pilates and directional mobility without a winner or prevention promise', () => {
+  const text = whyText(generateProgram({ ...base, equipment: FULL }));
+  for (const word of ['walking', 'yoga', 'Pilates', 'directional mobility']) {
+    assert(text.toLowerCase().includes(word.toLowerCase()), `missing ${word}: ${text}`);
+  }
+  assert(/RR 4\.76/.test(text), text);
+  assert(!/prevents back pain|best exercise for back/i.test(text), text);
+});
+
+test('canonical liability line is on the Avoid hint and in the footer', () => {
+  const page = read('index.html');
+  const hits = page.split(LIABILITY).length - 1;
+  assert(hits >= 2, `liability sentence appears ${hits} times`);
+  assert(!/red-flag symptoms belong with a qualified professional/.test(page));
+  const avoid = page.slice(page.indexOf('<legend>Avoid</legend>'), page.indexOf('<legend>Experience</legend>'));
+  const footer = page.slice(page.indexOf('<footer'));
+  assert(avoid.includes(LIABILITY), 'Avoid hint missing liability sentence');
+  assert(footer.includes(LIABILITY), 'footer missing liability sentence');
+  assert(/Not medical or training advice/.test(footer));
+});
+
+test('banned labels are absent from library names, why text, audit text and page copy', () => {
+  const names = ENGINE.EXERCISE_LIBRARY.map(e => e.name).join('\n');
+  const program = generateProgram({ ...base, equipment: FULL });
+  const blob = [names, whyText(program), noteTexts(program).join('\n'), read('index.html'), engineSrc].join('\n');
+  assert(!BANNED.test(blob), blob.match(BANNED));
+});
+
+test('header no longer claims seven evidence briefs', () => {
+  assert(!/seven evidence briefs/i.test(read('index.html')));
 });
 
 test('docs: every named industry tie carries a source URL, an access date and one named person', () => {
