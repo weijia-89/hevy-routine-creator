@@ -366,6 +366,27 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
 .why ul { padding-left: 1.25rem; max-width: 68ch; }
 .why li { margin: 0.5rem 0; }
 
+#if-then-plan { width: 22rem; max-width: 100%; display: block; margin: 0.25rem 0 0.5rem; }
+
+.planned-volume { max-width: 42rem; margin: 1rem 0; }
+.planned-volume h3 { font-size: 1rem; }
+.volume-row {
+  display: grid;
+  grid-template-columns: 7rem 1fr 3rem;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.25rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.volume-bar {
+  display: block;
+  height: 0.65rem;
+  background: var(--accent);
+  border-radius: 4px;
+  min-width: 0;
+}
+.volume-bar[data-empty="true"] { background: var(--border); width: 0.35rem; }
+
 /* Small screens ------------------------------------------------------------- */
 
 @media (max-width: 60rem) {

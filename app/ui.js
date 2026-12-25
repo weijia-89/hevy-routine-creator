@@ -5,11 +5,13 @@
 
 (function () {
   const LS_KEY = 'hevy-routine-designer:program';
+  const ADHERENCE_KEY = 'hevy-routine-designer:adherence';
 
   const appEl = document.getElementById('program-area');
   const settingsForm = document.getElementById('settings-form');
 
   let program = null;
+  let adherence = ENGINE.emptyAdherence();
   let ignoreInput = false;
 
   // --- tiny DOM builder (no innerHTML with untrusted text) -----------------
@@ -157,6 +159,84 @@
     }
   }
 
+  function saveAdherence() {
+    try {
+      localStorage.setItem(ADHERENCE_KEY, JSON.stringify(adherence));
+    } catch (e) { /* program save already reports storage failure */ }
+  }
+
+  function fillPreset(id) {
+    const mapped = ENGINE.applySchedulePreset(id, readSettings());
+    settingsForm.querySelector('#set-minutes').value =
+      mapped.minutesPerSession == null ? '' : String(mapped.minutesPerSession);
+    settingsForm.querySelectorAll('input[name="equipment"]').forEach(cb => {
+      cb.checked = (mapped.equipment || []).includes(cb.value);
+    });
+  }
+
+  function nextSessionLabel() {
+    if (!program) return '';
+    const slot = ENGINE.adherenceSummary(adherence, program).nextSlot;
+    const session = program.sessions[slot % program.sessions.length];
+    return session ? session.name : '';
+  }
+
+  function renderAdherence() {
+    const summary = ENGINE.adherenceSummary(adherence, program);
+    const emptyEl = document.getElementById('adherence-empty');
+    const streakEl = document.getElementById('adherence-streak');
+    const completedEl = document.getElementById('adherence-completed');
+    const rateEl = document.getElementById('adherence-rate');
+    const returnEl = document.getElementById('adherence-return');
+    const nextEl = document.getElementById('adherence-next');
+    const shownEl = document.getElementById('if-then-shown');
+    const planEl = document.getElementById('if-then-plan');
+    const chartEl = document.getElementById('planned-volume-chart');
+    if (emptyEl) emptyEl.hidden = summary.hasMarks;
+    if (streakEl) streakEl.textContent = 'Streak: ' + summary.streak + (summary.streak === 1 ? ' planned session' : ' planned sessions');
+    if (completedEl) completedEl.textContent = 'Sessions marked complete: ' + summary.completedCount;
+    if (rateEl) {
+      rateEl.textContent = summary.hasMarks
+        ? 'Completion rate, ' + summary.windowLabel + ': ' + summary.windowCompleted + ' of ' + summary.windowPlanned
+        : 'Completion rate, last 4 weeks of planned sessions: no marks yet';
+    }
+    if (returnEl) {
+      returnEl.hidden = !summary.showReturnLine;
+      returnEl.textContent = ENGINE.RETURN_LINE;
+    }
+    if (nextEl) {
+      nextEl.textContent = program
+        ? 'Next planned session: ' + nextSessionLabel()
+        : 'Generate or import a program to mark planned sessions.';
+    }
+    if (planEl && planEl.value !== adherence.intention) planEl.value = adherence.intention;
+    if (shownEl) {
+      shownEl.textContent = adherence.intention
+        ? 'Saved plan: ' + adherence.intention
+        : '';
+    }
+    if (chartEl) {
+      chartEl.textContent = '';
+      chartEl.appendChild(h('h3', {}, 'Planned weekly volume'));
+      if (!program) {
+        chartEl.appendChild(h('p', { class: 'muted' }, 'The chart appears once a program exists. It uses the same planned hard-set totals as the weekly table.'));
+      } else {
+        const totals = ENGINE.plannedVolume(program);
+        const peak = Math.max(1, ...ENGINE.MUSCLES.map(m => totals[m] || 0));
+        chartEl.appendChild(h('p', { class: 'muted' }, 'Planned hard sets from the current program, matching the weekly table. This is not completed volume.'));
+        for (const m of ENGINE.MUSCLES) {
+          const v = Math.round((totals[m] || 0) * 10) / 10;
+          const width = Math.round((v / peak) * 100);
+          chartEl.appendChild(h('div', { class: 'volume-row' },
+            h('span', {}, m),
+            h('span', { class: 'volume-bar', style: 'width:' + width + '%', 'data-empty': v === 0 ? 'true' : null, 'data-muscle': m, 'data-sets': String(v) }),
+            h('span', {}, v % 1 === 0 ? v.toFixed(0) : v.toFixed(1))));
+        }
+      }
+    }
+    saveAdherence();
+  }
+
   // --- rendering --------------------------------------------------------------
   function render() {
     const active = document.activeElement;
@@ -172,6 +252,7 @@
           h('strong', {}, 'Generate starter program'),
           '. With the default time budget the generator targets weekly sets inside the productive band; smaller budgets may trim work first. The notes list flags anything outside the evidence-based range after you edit.')));
       renderNotes([]);
+      renderAdherence();
       return;
     }
 
@@ -181,6 +262,7 @@
     appEl.appendChild(renderWhy());
     appEl.appendChild(renderProgressionLog());
     renderNotes(ENGINE.audit(program));
+    renderAdherence();
     saveLocal();
 
     if (focusPath) {
@@ -205,6 +287,7 @@
     });
     appEl.querySelector('.summary').replaceWith(renderSummary());
     renderNotes(ENGINE.audit(program));
+    renderAdherence();
     saveLocal();
   }
 
@@ -509,6 +592,33 @@
     }
   });
 
+  document.getElementById('preset-twenty').addEventListener('click', () => fillPreset('twenty'));
+  document.getElementById('preset-kitchen').addEventListener('click', () => fillPreset('kitchen'));
+  document.getElementById('preset-travel').addEventListener('click', () => fillPreset('travel'));
+
+  document.getElementById('mark-complete-btn').addEventListener('click', () => {
+    if (!program) return;
+    const slot = ENGINE.adherenceSummary(adherence, program).nextSlot;
+    adherence = ENGINE.markSession(adherence, slot, 'complete');
+    renderAdherence();
+  });
+  document.getElementById('mark-missed-btn').addEventListener('click', () => {
+    if (!program) return;
+    const slot = ENGINE.adherenceSummary(adherence, program).nextSlot;
+    adherence = ENGINE.markSession(adherence, slot, 'missed');
+    renderAdherence();
+  });
+  document.getElementById('if-then-plan').addEventListener('change', () => {
+    adherence = ENGINE.setIntention(adherence, document.getElementById('if-then-plan').value);
+    renderAdherence();
+  });
+  document.getElementById('if-then-plan').addEventListener('input', () => {
+    adherence = ENGINE.setIntention(adherence, document.getElementById('if-then-plan').value);
+    saveAdherence();
+    const shownEl = document.getElementById('if-then-shown');
+    if (shownEl) shownEl.textContent = adherence.intention ? 'Saved plan: ' + adherence.intention : '';
+  });
+
   document.getElementById('generate-btn').addEventListener('click', () => {
     const settings = readSettings();
     if (program && !window.confirm('Generate a new program? The current program in the editor will be replaced. Export it first if you want to keep it.')) return;
@@ -673,5 +783,8 @@
     if (error) document.getElementById('import-msg').textContent = `The program saved in this browser could not be opened. ${error} It stays saved until you generate or import another.`;
     else if (data) { program = data; syncSettingsForm(); }
   } catch (e) { /* fresh start */ }
+  try {
+    adherence = ENGINE.parseAdherence(localStorage.getItem(ADHERENCE_KEY));
+  } catch (e) { adherence = ENGINE.emptyAdherence(); }
   render();
 })();

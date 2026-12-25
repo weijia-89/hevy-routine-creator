@@ -38,6 +38,17 @@
       </fieldset>
 
       <fieldset>
+        <legend>Schedule-fit presets</legend>
+        <p class="field-hint">A preset fills the minutes and equipment controls. Generate still writes the program. You can edit the filled values first. A week that fits the time you have is a product bet; expected adherence change is a few percentage points, not a transformation.</p>
+        <div class="btn-row">
+          <button type="button" id="preset-twenty" class="btn">20-minute minimum</button>
+          <button type="button" id="preset-kitchen" class="btn">Kitchen-window</button>
+          <button type="button" id="preset-travel" class="btn">Travel</button>
+        </div>
+        <p class="field-hint">20-minute minimum and kitchen-window set minutes to 20. Travel leaves bodyweight movements available, clears barbell, dumbbells, bands, bench, and machines, and keeps the current minutes.</p>
+      </fieldset>
+
+      <fieldset>
         <legend>Sessions per week</legend>
         <label for="set-sessions">Sessions</label>
         <select id="set-sessions">
@@ -129,6 +140,26 @@
   </section>
 
   <div id="program-area"></div>
+
+  <section aria-labelledby="adherence-heading">
+    <h2 id="adherence-heading">Session marks</h2>
+    <p>Mark a planned session when you finish it. Marks stay in this browser under a separate local record. This app has no Hevy session log. Self-monitoring, if-then planning, and a visible cue each tend to move adherence by a few percentage points.</p>
+    <p id="adherence-empty">No sessions marked yet. A mark records that a planned session happened.</p>
+    <p id="adherence-streak">Streak: 0 planned sessions</p>
+    <p id="adherence-completed">Sessions marked complete: 0</p>
+    <p id="adherence-rate">Completion rate, last 4 weeks of planned sessions: no marks yet</p>
+    <p id="adherence-return" hidden>The next session is the one that counts.</p>
+    <p id="adherence-next" class="muted"></p>
+    <div class="btn-row">
+      <button type="button" id="mark-complete-btn" class="btn btn-primary">Mark this session complete</button>
+      <button type="button" id="mark-missed-btn" class="btn">Record a skip</button>
+    </div>
+    <div id="planned-volume-chart" class="planned-volume" aria-label="Planned weekly volume from the current program"></div>
+    <label for="if-then-plan">If-then plan</label>
+    <input type="text" id="if-then-plan" maxlength="200" placeholder="after X, I train">
+    <p class="field-hint">Name the cue that comes before training, in the form after X, I train. An empty plan is fine. Generation does not need it.</p>
+    <p id="if-then-shown" class="muted"></p>
+  </section>
 
   <section id="notes-box" aria-live="polite"></section>
 
