@@ -729,6 +729,71 @@ function assembleProgram(settings, sessions, trims) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Program file check. Returns null for a usable file, or a sentence naming the
+// first field that is not. Fields added after the first release are optional.
+// ---------------------------------------------------------------------------
+
+const isText = v => typeof v === 'string' && v !== '';
+const isFlag = v => typeof v === 'boolean';
+const isWhole = (lo, hi) => v => Number.isInteger(v) && v >= lo && v <= hi;
+const isOneOf = list => v => list.includes(v);
+const isListOf = check => v => Array.isArray(v) && v.every(check);
+const optional = check => v => v == null || check(v);
+
+const PROGRAM_FIELDS = [
+  ['name', isText, 'text'],
+  ['goal', isOneOf(Object.keys(RIR_DEFAULT)), `one of ${Object.keys(RIR_DEFAULT).join(', ')}`],
+  ['experience', isOneOf(Object.keys(BAND_GROWTH)), 'novice or experienced'],
+  ['availability', isOneOf(['normal', 'reduced']), 'normal or reduced'],
+  ['olderFloor', optional(isFlag), 'true or false'],
+  ['failureOptIn', optional(isFlag), 'true or false'],
+  ['priorityMuscle', optional(isOneOf(['', ...MUSCLES])), 'empty or a muscle name'],
+  ['equipment', optional(isListOf(isText)), 'a list of names'],
+  ['avoid', optional(isListOf(isText)), 'a list of names'],
+  ['minutesPerSession', optional(Number.isFinite), 'a number or null'],
+  ['trims', optional(isListOf(t => t && isText(t.session) && isText(t.name) && isWhole(1, 600)(t.from) && isWhole(0, 600)(t.to))), 'a list of set cuts'],
+  ['sessions', v => Array.isArray(v) && v.length > 0, 'a list with at least one session']
+];
+const SESSION_FIELDS = [
+  ['name', isText, 'text'],
+  ['exercises', Array.isArray, 'a list']
+];
+const EXERCISE_FIELDS = [
+  ['name', isText, 'text'],
+  ['pattern', isOneOf(PATTERNS), `one of ${PATTERNS.join(', ')}`],
+  ['muscle', isOneOf(MUSCLES), `one of ${MUSCLES.join(', ')}`],
+  ['synergists', optional(isListOf(isOneOf(MUSCLES))), 'a list of muscle names'],
+  ['compound', optional(isFlag), 'true or false'],
+  ['sets', isWhole(1, 10), 'a whole number from 1 to 10'],
+  ['repMin', isWhole(1, 600), 'a whole number from 1 to 600'],
+  ['repMax', isWhole(1, 600), 'a whole number from 1 to 600'],
+  ['unit', optional(isOneOf(['reps', 'seconds'])), 'reps or seconds'],
+  ['rir', isWhole(0, 5), 'a whole number from 0 to 5'],
+  ['pair', optional(isOneOf(['A', 'B', 'C'])), 'A, B, C or null']
+];
+
+function fieldError(where, item, fields) {
+  const bad = fields.find(([key, check]) => !check((item || {})[key]));
+  return bad ? `${where}: "${bad[0]}" must be ${bad[2]}.` : null;
+}
+
+function programError(data) {
+  if (!data || data.format !== 'hevy-routine-program/1') return 'It is not a hevy-routine-program/1 file.';
+  let error = fieldError('Program settings', data, PROGRAM_FIELDS);
+  for (let si = 0; !error && si < data.sessions.length; si++) {
+    const session = data.sessions[si];
+    const where = `Session ${si + 1}`;
+    error = fieldError(where, session, SESSION_FIELDS);
+    for (let ei = 0; !error && ei < session.exercises.length; ei++) {
+      const ex = session.exercises[ei];
+      error = fieldError(`${where}, exercise ${ei + 1}`, ex, EXERCISE_FIELDS);
+      if (!error && ex.repMin > ex.repMax) error = `${where}, exercise ${ei + 1}: "repMax" must be at least "repMin".`;
+    }
+  }
+  return error;
+}
+
 // API surface used by ui.js.
 const ENGINE = {
   MUSCLES, PATTERNS, EXERCISE_LIBRARY,
@@ -736,7 +801,7 @@ const ENGINE = {
   SESSION_MUSCLE_CAP, FAILURE_SPACING_HOURS,
   generateProgram, applyRecoveryWeek, fromLibrary,
   defaultReps, defaultRir,
-  audit, whyThisProgram, bandFor,
+  audit, whyThisProgram, bandFor, programError,
   weeklyMuscleTotals, weeklyPatternTotals, sessionMuscleTotals,
   muscleFrequency, pairGroups, estimateSessionMinutes
 };

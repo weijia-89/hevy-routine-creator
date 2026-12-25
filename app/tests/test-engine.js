@@ -430,7 +430,65 @@ test('programs saved before the new fields existed still audit and take a recove
   assert.equal(ENGINE.applyRecoveryWeek(old).availability, 'reduced');
 });
 
+// --- program files -----------------------------------------------------------
+
+test('a program file with a missing or wrong field is rejected with a message naming it', () => {
+  const good = chestProgram(12, {});
+  assert.equal(ENGINE.programError(good), null);
+  const cases = [
+    [p => { p.format = 'something-else'; }, /hevy-routine-program\/1/],
+    [p => { delete p.goal; }, /goal/], [p => { p.goal = 'bulk'; }, /goal/],
+    [p => { delete p.name; }, /name/], [p => { p.experience = 'expert'; }, /experience/],
+    [p => { delete p.availability; }, /availability/], [p => { p.failureOptIn = 'false'; }, /failureOptIn/],
+    [p => { p.priorityMuscle = 'neck'; }, /priorityMuscle/], [p => { p.equipment = 'barbell'; }, /equipment/],
+    [p => { p.avoid = [3]; }, /avoid/], [p => { p.minutesPerSession = '60'; }, /minutesPerSession/],
+    [p => { p.trims = [null]; }, /trims/],
+    [p => { p.sessions = {}; }, /sessions/], [p => { p.sessions = []; }, /sessions/],
+    [p => { p.sessions[1] = null; }, /^Session 2/], [p => { delete p.sessions[0].name; }, /^Session 1.*name/],
+    [p => { p.sessions[0].exercises = {}; }, /^Session 1.*exercises/],
+    [p => { p.sessions[0].exercises = [null]; }, /^Session 1, exercise 1/]
+  ];
+  const badFields = {
+    name: ['', 5, undefined], pattern: ['twist', undefined], muscle: ['neck', undefined],
+    sets: ['3', 0, 11, 2.5, null, undefined], repMin: ['6', 0, null, undefined], repMax: [601, 5, undefined],
+    rir: ['1', 6, -1, null, undefined], synergists: ['triceps', ['neck']], compound: ['yes'], unit: ['laps'], pair: ['D', 1]
+  };
+  for (const [key, values] of Object.entries(badFields)) {
+    for (const value of values) cases.push([p => { p.sessions[1].exercises[0][key] = value; }, new RegExp(`^Session 2, exercise 1.*${key}`)]);
+  }
+  for (const [spoil, message] of cases) {
+    const copy = structuredClone(good);
+    spoil(copy);
+    assert.match(String(ENGINE.programError(copy)), message, `${spoil}`);
+  }
+  for (const data of [null, 5, 'x', []]) assert.match(String(ENGINE.programError(data)), /hevy-routine-program\/1/);
+});
+
+test('files from the live version and from b2c386f are accepted', () => {
+  eachSetting((s, id) => {
+    const live = generateProgram(s);
+    for (const key of ['equipment', 'avoid', 'minutesPerSession', 'trims']) delete live[key];
+    assert.equal(ENGINE.programError(live), null, `live ${id}`);
+    const b2c386f = { ...live, equipment: ['barbell', 'dumbbell', 'bands', 'bench'], avoid: ['Dip'], minutesPerSession: 60 };
+    assert.equal(ENGINE.programError(b2c386f), null, `b2c386f ${id}`);
+    assert.equal(ENGINE.programError({ ...b2c386f, equipment: null, avoid: [], minutesPerSession: null }), null, `b2c386f nulls ${id}`);
+    assert.equal(ENGINE.programError(ENGINE.applyRecoveryWeek(live)), null, `recovery ${id}`);
+  });
+  const edited = chestProgram(12, { failureOptIn: true, priorityMuscle: 'chest' });
+  Object.assign(edited.sessions[0].exercises[0], { name: ' ', unit: 'seconds', repMin: 600, repMax: 600, rir: 0, pair: 'C' });
+  edited.sessions[1].exercises = [];
+  assert.equal(ENGINE.programError(edited), null, 'edits the live version allows');
+});
+
 // --- settings UI -------------------------------------------------------------
+
+test('UI: a stored program that fails the check is reported and kept, not overwritten', () => {
+  const broken = JSON.stringify({ ...chestProgram(12, {}), goal: 'bulk' });
+  const page = openPage(broken);
+  assert.match(page.text('import-msg'), /goal/);
+  assert.equal(JSON.stringify(page.saved()), broken);
+  assert.match(page.text('program-area'), /No program yet/);
+});
 
 test('UI: page defaults own all equipment, set a 60-minute budget and apply it', () => {
   const page = openPage();

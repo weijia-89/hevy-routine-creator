@@ -121,12 +121,6 @@
     }
   }
 
-  function validateProgram(data) {
-    return data && data.format === 'hevy-routine-program/1' &&
-      Array.isArray(data.sessions) && data.sessions.length > 0 &&
-      data.sessions.every(s => s && Array.isArray(s.exercises));
-  }
-
   // --- rendering --------------------------------------------------------------
   function render() {
     const active = document.activeElement;
@@ -404,16 +398,17 @@
     const reader = new FileReader();
     reader.onload = () => {
       const msg = document.getElementById('import-msg');
-      try {
-        const data = JSON.parse(reader.result);
-        if (!validateProgram(data)) throw new Error('wrong format');
-        program = data;
-        syncSettingsForm();
-        document.getElementById('import-msg').textContent = '';
-        render();
-      } catch (e) {
-        msg.textContent = 'That file is not a hevy-routine-program/1 JSON file. Import a file exported from this app.';
+      let data = null;
+      try { data = JSON.parse(reader.result); } catch (e) { /* programError reports it */ }
+      const error = ENGINE.programError(data);
+      if (error) {
+        msg.textContent = `That file was not imported, and nothing was changed. ${error}`;
+        return;
       }
+      program = data;
+      msg.textContent = '';
+      syncSettingsForm();
+      render();
     };
     reader.readAsText(file);
   }
@@ -497,10 +492,10 @@
   // --- init ------------------------------------------------------------------
   try {
     const stored = localStorage.getItem(LS_KEY);
-    if (stored && validateProgram(JSON.parse(stored))) {
-      program = JSON.parse(stored);
-      syncSettingsForm();
-    }
+    const data = stored && JSON.parse(stored);
+    const error = data && ENGINE.programError(data);
+    if (error) document.getElementById('import-msg').textContent = `The program saved in this browser could not be opened. ${error} It stays saved until you generate or import another.`;
+    else if (data) { program = data; syncSettingsForm(); }
   } catch (e) { /* fresh start */ }
   render();
 })();

@@ -156,8 +156,7 @@ test('a malformed import shows an error and keeps the current program @critical'
   }
 });
 
-// App bug: importProgram replaces the program before the settings sync throws, so later edits are lost.
-test.fixme('a rejected import with a valid format tag leaves the program editable @critical', async ({ page }) => {
+test('a rejected import with a valid format tag leaves the program editable @critical', async ({ page }) => {
   await page.goto('/');
   await importText(page, chestProgram());
   await expect(weeklySets(page, 'chest')).toHaveText('10');
