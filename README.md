@@ -105,6 +105,10 @@ This repo is an educational example for the Hevy API. The example routine
 is not medical advice. It is not training advice. Talk to a qualified
 professional before you start an exercise program.
 
+## Program designer
+
+The designer in `app/` can reorder sessions and exercises. Import is refused when the file is incomplete.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

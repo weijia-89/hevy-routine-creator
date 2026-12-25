@@ -12,6 +12,7 @@ module.exports = {
   outputDir: path.join(os.tmpdir(), 'hevy-e2e-results'),
   reporter: 'list',
   retries: 0,
+  timeout: 30000,
   // A stray test.only would silently shrink the deploy gate.
   forbidOnly: !!process.env.CI,
   use: {
