@@ -40,6 +40,7 @@
     const sessionsPerWeek = parseInt(settingsForm.querySelector('#set-sessions').value, 10);
     const experience = settingsForm.querySelector('input[name="experience"]:checked').value;
     const availability = settingsForm.querySelector('input[name="availability"]:checked').value;
+    const minutes = parseInt(settingsForm.querySelector('#set-minutes').value, 10);
     return {
       name: settingsForm.querySelector('#set-name').value.trim() || 'My program',
       goal,
@@ -48,7 +49,10 @@
       availability,
       olderFloor: settingsForm.querySelector('#set-older').checked,
       failureOptIn: settingsForm.querySelector('#set-failure').checked,
-      priorityMuscle: settingsForm.querySelector('#set-priority').value
+      priorityMuscle: settingsForm.querySelector('#set-priority').value,
+      equipment: Array.from(settingsForm.querySelectorAll('input[name="equipment"]:checked')).map(cb => cb.value),
+      avoid: settingsForm.querySelector('#set-avoid').value.split(',').map(s => s.trim()).filter(Boolean),
+      minutesPerSession: isNaN(minutes) ? null : minutes
     };
   }
 
@@ -62,6 +66,12 @@
     settingsForm.querySelector('#set-older').checked = !!program.olderFloor;
     settingsForm.querySelector('#set-failure').checked = !!program.failureOptIn;
     settingsForm.querySelector('#set-priority').value = program.priorityMuscle || '';
+    settingsForm.querySelectorAll('input[name="equipment"]').forEach(cb => {
+      cb.checked = !program.equipment || program.equipment.includes(cb.value);
+    });
+    settingsForm.querySelector('#set-avoid').value = (program.avoid || []).join(', ');
+    settingsForm.querySelector('#set-minutes').value =
+      program.minutesPerSession == null ? '' : String(program.minutesPerSession);
   }
 
   // --- state helpers ---------------------------------------------------------
@@ -420,7 +430,14 @@
   document.getElementById('generate-btn').addEventListener('click', () => {
     const settings = readSettings();
     if (program && !window.confirm('Generate a new program? The current program in the editor will be replaced. Export it first if you want to keep it.')) return;
-    program = ENGINE.generateProgram(settings);
+    const msg = document.getElementById('generate-msg');
+    try {
+      program = ENGINE.generateProgram(settings);
+    } catch (err) {
+      msg.textContent = err.message;
+      return;
+    }
+    msg.textContent = '';
     syncSettingsForm();
     render();
   });

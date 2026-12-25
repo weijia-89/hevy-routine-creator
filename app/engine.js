@@ -24,6 +24,9 @@ Program file format: hevy-routine-program/1
   "olderFloor": true | false,
   "failureOptIn": true | false,
   "priorityMuscle": "" | muscle name,
+  "equipment": ["barbell", ...],     // inventory the generator may draw on
+  "avoid": ["Barbell row", ...],     // movement names or patterns excluded from generation
+  "minutesPerSession": 60,           // per-session time budget; null leaves it unset
   "sessions": [
     {
       "name": "Session 1",
@@ -59,8 +62,15 @@ const FLOOR_GROWTH = 4;        // rule 2 (Pelland minimum effective dose)
 const SOFT_CAP = 20;           // rule 4
 const HARD_CAP = 30;           // rule 4
 const PRIORITY_CAP = 42;       // rule 4 (user-flagged priority muscle)
-const SESSION_MUSCLE_CAP = 8;  // brief 04 rule 3, [inferred:priors-only]
+const SESSION_MUSCLE_CAP = 11; // brief 04 rule 3; Remmert et al. 2026 Sports Medicine, PUOS ~11 fractional sets
 const HARD_SET_RIR_MAX = 3;    // brief 02 rule 1: count only sets at RIR <= 3
+
+// Brief 03 fatigue-budget rule: minimum spacing between failure work on the
+// same movement pattern (provisional, single-RCT basis).
+const FAILURE_SPACING_HOURS = 48;
+
+// Generation settings inputs (briefs 02/04/07; ROADMAP Phase 1 inputs).
+const EQUIPMENT_TYPES = ['barbell', 'dumbbell', 'bands', 'bench'];
 
 // Brief 03 engine rule (default RIR per goal):
 const RIR_DEFAULT = {
@@ -80,29 +90,29 @@ const REDUCED_FLOOR_OLDER = { sessions: 2, setsPerPattern: [2, 3] };
 const SUPERSET_SESSION_CAP = 2;
 
 const EXERCISE_LIBRARY = [
-  { id: 'bench', name: 'Barbell bench press', pattern: 'push', muscle: 'chest', synergists: ['triceps', 'shoulders'], compound: true },
-  { id: 'incline', name: 'Incline press (dumbbell)', pattern: 'push', muscle: 'chest', synergists: ['triceps', 'shoulders'], compound: true },
-  { id: 'dip', name: 'Dip', pattern: 'push', muscle: 'chest', synergists: ['triceps', 'shoulders'], compound: true },
-  { id: 'ohp', name: 'Overhead press', pattern: 'push', muscle: 'shoulders', synergists: ['triceps'], compound: true },
-  { id: 'latraise', name: 'Lateral raise', pattern: 'push', muscle: 'shoulders', synergists: [], compound: false },
-  { id: 'pushdown', name: 'Triceps pushdown', pattern: 'push', muscle: 'triceps', synergists: [], compound: false },
-  { id: 'row', name: 'Barbell row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true },
-  { id: 'pulldown', name: 'Lat pulldown', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true },
-  { id: 'csrow', name: 'Chest-supported row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true },
-  { id: 'facepull', name: 'Face pull', pattern: 'pull', muscle: 'shoulders', synergists: [], compound: false },
-  { id: 'curl', name: 'Biceps curl', pattern: 'pull', muscle: 'biceps', synergists: [], compound: false },
-  { id: 'hammer', name: 'Hammer curl', pattern: 'pull', muscle: 'biceps', synergists: [], compound: false },
-  { id: 'squat', name: 'Back squat', pattern: 'squat', muscle: 'quads', synergists: ['glutes'], compound: true },
-  { id: 'legpress', name: 'Leg press', pattern: 'squat', muscle: 'quads', synergists: ['glutes'], compound: true },
-  { id: 'split', name: 'Split squat', pattern: 'squat', muscle: 'quads', synergists: ['glutes'], compound: true },
-  { id: 'legext', name: 'Leg extension', pattern: 'squat', muscle: 'quads', synergists: [], compound: false },
-  { id: 'calf', name: 'Calf raise', pattern: 'squat', muscle: 'calves', synergists: [], compound: false },
-  { id: 'deadlift', name: 'Deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['back', 'glutes'], compound: true },
-  { id: 'rdl', name: 'Romanian deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['glutes', 'back'], compound: true },
-  { id: 'hipthrust', name: 'Hip thrust', pattern: 'hinge', muscle: 'glutes', synergists: ['hamstrings'], compound: true },
-  { id: 'legcurl', name: 'Leg curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false },
-  { id: 'crunch', name: 'Cable crunch', pattern: 'core', muscle: 'core', synergists: [], compound: false },
-  { id: 'deadbug', name: 'Dead bug', pattern: 'core', muscle: 'core', synergists: [], compound: false }
+  { id: 'bench', name: 'Barbell bench press', pattern: 'push', muscle: 'chest', synergists: ['triceps', 'shoulders'], compound: true, equipment: ['barbell', 'bench'] },
+  { id: 'incline', name: 'Incline press (dumbbell)', pattern: 'push', muscle: 'chest', synergists: ['triceps', 'shoulders'], compound: true, equipment: ['dumbbell', 'bench'] },
+  { id: 'dip', name: 'Dip', pattern: 'push', muscle: 'chest', synergists: ['triceps', 'shoulders'], compound: true, equipment: ['bodyweight'] },
+  { id: 'ohp', name: 'Overhead press', pattern: 'push', muscle: 'shoulders', synergists: ['triceps'], compound: true, equipment: ['barbell'] },
+  { id: 'latraise', name: 'Lateral raise', pattern: 'push', muscle: 'shoulders', synergists: [], compound: false, equipment: ['dumbbell'] },
+  { id: 'pushdown', name: 'Triceps pushdown', pattern: 'push', muscle: 'triceps', synergists: [], compound: false, equipment: ['bands'] },
+  { id: 'row', name: 'Barbell row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, equipment: ['barbell'] },
+  { id: 'pulldown', name: 'Lat pulldown', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, equipment: ['bands'] },
+  { id: 'csrow', name: 'Chest-supported row', pattern: 'pull', muscle: 'back', synergists: ['biceps'], compound: true, equipment: ['dumbbell', 'bench'] },
+  { id: 'facepull', name: 'Face pull', pattern: 'pull', muscle: 'shoulders', synergists: [], compound: false, equipment: ['bands'] },
+  { id: 'curl', name: 'Biceps curl', pattern: 'pull', muscle: 'biceps', synergists: [], compound: false, equipment: ['dumbbell'] },
+  { id: 'hammer', name: 'Hammer curl', pattern: 'pull', muscle: 'biceps', synergists: [], compound: false, equipment: ['dumbbell'] },
+  { id: 'squat', name: 'Back squat', pattern: 'squat', muscle: 'quads', synergists: ['glutes'], compound: true, equipment: ['barbell'] },
+  { id: 'legpress', name: 'Leg press', pattern: 'squat', muscle: 'quads', synergists: ['glutes'], compound: true, equipment: ['bands'] },
+  { id: 'split', name: 'Split squat', pattern: 'squat', muscle: 'quads', synergists: ['glutes'], compound: true, equipment: ['bodyweight'] },
+  { id: 'legext', name: 'Leg extension', pattern: 'squat', muscle: 'quads', synergists: [], compound: false, equipment: ['bands'] },
+  { id: 'calf', name: 'Calf raise', pattern: 'squat', muscle: 'calves', synergists: [], compound: false, equipment: ['bodyweight'] },
+  { id: 'deadlift', name: 'Deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['back', 'glutes'], compound: true, equipment: ['barbell'] },
+  { id: 'rdl', name: 'Romanian deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['glutes', 'back'], compound: true, equipment: ['barbell'] },
+  { id: 'hipthrust', name: 'Hip thrust', pattern: 'hinge', muscle: 'glutes', synergists: ['hamstrings'], compound: true, equipment: ['barbell', 'bench'] },
+  { id: 'legcurl', name: 'Leg curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false, equipment: ['bands'] },
+  { id: 'crunch', name: 'Crunch', pattern: 'core', muscle: 'core', synergists: [], compound: false, equipment: ['bodyweight'] },
+  { id: 'deadbug', name: 'Dead bug', pattern: 'core', muscle: 'core', synergists: [], compound: false, equipment: ['bodyweight'] }
 ];
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
@@ -335,6 +345,16 @@ function audit(program) {
     }
   });
 
+  // -- Per-session time budget (settings input) -----------------------------
+  if (program.minutesPerSession) {
+    program.sessions.forEach(session => {
+      const minutes = estimateSessionMinutes(session);
+      if (minutes > program.minutesPerSession) {
+        notes.push({ level: 'info', text: `${session.name}: the rough estimate is ${minutes} minutes, above the ${program.minutesPerSession}-minute per-session budget. Cutting the last exercise or a set is the usual trim.` });
+      }
+    });
+  }
+
   // -- Effort (brief 03) ----------------------------------------------------
   const [dLo, dHi] = RIR_DEFAULT[program.goal] || RIR_DEFAULT.hypertrophy;
   program.sessions.forEach(session => {
@@ -356,7 +376,7 @@ function audit(program) {
     const cur = new Set(program.sessions[i].exercises.filter(e => e.rir === 0).map(e => e.pattern));
     for (const p of cur) {
       if (prev.has(p)) {
-        notes.push({ level: 'flag', text: `Failure sets on the ${p} pattern appear in consecutive sessions. Leave about 48 hours between failure work on the same movement pattern.` });
+        notes.push({ level: 'flag', text: `Failure sets on the ${p} pattern appear in consecutive sessions. Leave about ${FAILURE_SPACING_HOURS} hours between failure work on the same movement pattern.` });
       }
     }
   }
@@ -433,8 +453,8 @@ function whyThisProgram(program) {
   } else {
     out.push(`Volume (brief 02): the productive band is ${band[0]}-${band[1]} fractional weekly sets per muscle (direct sets count 1, helper muscles 0.5). The floor for growth is ${FLOOR_GROWTH}; above ${SOFT_CAP} the added sets bring smaller returns.`);
   }
-  out.push(`Effort (brief 03): working sets default to ${dLo}-${dHi} RIR. Failure (0 RIR) is an explicit opt-in, kept occasional, and never on the same movement pattern within about 48 hours.`);
-  out.push('Frequency (brief 04): treated as scheduling only. The weekly set budget is spread across sessions (default two per muscle, at most eight hard sets per muscle per session); the spread itself carries no growth claim.');
+  out.push(`Effort (brief 03): working sets default to ${dLo}-${dHi} RIR. Failure (0 RIR) is an explicit opt-in, kept occasional, and never on the same movement pattern within about ${FAILURE_SPACING_HOURS} hours.`);
+  out.push(`Frequency (brief 04): treated as scheduling only. The weekly set budget is spread across sessions (default two per muscle, at most ${SESSION_MUSCLE_CAP} hard sets per muscle per session); the spread itself carries no growth claim.`);
   out.push('Supersets (brief 01): straight sets are the default. Superset pairs are agonist-antagonist only (push with pull, squat with hinge); matched-volume trials show equal hypertrophy with about one-third to one-half less session time (36% in the matched trial).');
   out.push('Rest (brief 05): no scheduled deloads. Trials show no adaptive benefit from planned deload weeks at tested volumes; rest stays user-initiated through the recovery-week action, which halves sets and keeps loads.');
   return out;
@@ -460,8 +480,26 @@ function volumeTargets(goal, experience) {
   return experience === 'novice' ? scale(0.75) : base;
 }
 
-function poolForMuscle(m) {
-  return EXERCISE_LIBRARY.filter(e => e.muscle === m);
+function availableLibrary(settings) {
+  const inventory = new Set([...(settings.equipment || EQUIPMENT_TYPES), 'bodyweight']);
+  const avoid = (settings.avoid || []).map(s => String(s).trim().toLowerCase()).filter(Boolean);
+  return EXERCISE_LIBRARY.filter(e =>
+    (e.equipment || []).every(eq => inventory.has(eq)) &&
+    !avoid.some(a => a === e.name.toLowerCase() || a === e.pattern));
+}
+
+// ROADMAP rule 1: gaps in the movement-pattern matrix block generation.
+function requirePatternCoverage(lib) {
+  const has = p => lib.some(e => e.pattern === p);
+  const missing = [];
+  if (!has('push')) missing.push('push');
+  if (!has('pull')) missing.push('pull');
+  if (!has('squat') && !has('hinge')) missing.push('squat or hinge');
+  if (!has('core')) missing.push('core');
+  if (missing.length) {
+    throw new Error(`Cannot generate a program: no available exercise for the ${missing.join(', ')} pattern` +
+      ' after the equipment and avoid filters. Add equipment or clear the avoid entries covering it.');
+  }
 }
 
 // Build an exercise plan (list of {entryId, sets}) that brings each muscle's
@@ -469,9 +507,11 @@ function poolForMuscle(m) {
 function generateProgram(settings) {
   const goal = settings.goal;
   const n = clamp(settings.sessionsPerWeek, 1, 6);
+  const lib = availableLibrary(settings);
+  requirePatternCoverage(lib);
 
   if (goal === 'maintain' || settings.availability === 'reduced') {
-    return generateFloorProgram(settings, n);
+    return generateFloorProgram(settings, n, lib);
   }
 
   const targets = volumeTargets(goal, settings.experience);
@@ -487,7 +527,7 @@ function generateProgram(settings) {
   };
 
   for (const m of MUSCLES) {
-    const pool = poolForMuscle(m);
+    const pool = lib.filter(e => e.muscle === m);
     if (!pool.length) continue;
     while (totals[m] < targets[m] - 0.4) {
       const entry = pool[(poolCursor[m] || 0) % pool.length];
@@ -499,8 +539,9 @@ function generateProgram(settings) {
   }
 
   // Distribute plan entries across sessions (brief 04 rule 2: default two
-  // sessions per muscle; rule 3: at most 8 fractional sets per muscle per
-  // session). Each entry spreads over as many sessions as sensible, always
+  // sessions per muscle; rule 3: at most SESSION_MUSCLE_CAP fractional sets
+  // per muscle per session). Each entry spreads over as many sessions as
+  // sensible, always
   // into the session with the fewest sets so far that does not break the
   // per-session muscle cap.
   const sessions = [];
@@ -557,22 +598,6 @@ function generateProgram(settings) {
     }
   }
 
-  // Pattern coverage patch (ROADMAP rule 1): each session covers push, pull,
-  // squat or hinge, and core.
-  for (const session of sessions) {
-    const has = new Set(session.exercises.map(e => e.pattern));
-    const need = [];
-    if (!has.has('push')) need.push('push');
-    if (!has.has('pull')) need.push('pull');
-    if (!has.has('squat') && !has.has('hinge')) need.push(Math.random() < 0.5 ? 'squat' : 'hinge');
-    if (!has.has('core')) need.push('core');
-    for (const p of need) {
-      const pool = EXERCISE_LIBRARY.filter(e => e.pattern === p);
-      const pick = pool[Math.floor(Math.random() * pool.length)];
-      session.exercises.push(fromLibrary(pick.id, goal, { sets: 1 }));
-    }
-  }
-
   return assembleProgram(settings, sessions);
 }
 
@@ -580,12 +605,18 @@ function generateProgram(settings) {
 // 1-2 hard sets per movement pattern per week (2-3 on the older floor),
 // loads and RIR unchanged from the goal defaults, pattern coverage kept.
 // Sets are cut before sessions and sessions before load (rule 1).
-function generateFloorProgram(settings, n) {
+function generateFloorProgram(settings, n, lib) {
+  lib = lib || availableLibrary(settings);
   const older = settings.goal !== 'maintain' && settings.olderFloor;
   const count = clamp(n, 1, 2);
   const sp = settings.goal === 'maintain' ? 2 : (older ? 3 : 2);
   const goal = settings.goal;
-  const mk = (id, sets) => makeExercise(EXERCISE_LIBRARY.find(e => e.id === id), goal, { sets });
+  const mk = (id, sets) => {
+    const wanted = EXERCISE_LIBRARY.find(e => e.id === id);
+    const entry = lib.find(e => e.id === id) ||
+      lib.find(e => e.pattern === wanted.pattern);
+    return makeExercise(entry, goal, { sets });
+  };
   const sessions = [];
 
   if (count === 1) {
@@ -635,6 +666,9 @@ function assembleProgram(settings, sessions) {
     olderFloor: !!settings.olderFloor,
     failureOptIn: !!settings.failureOptIn,
     priorityMuscle: settings.priorityMuscle || '',
+    equipment: settings.equipment || null,
+    avoid: settings.avoid || [],
+    minutesPerSession: settings.minutesPerSession || null,
     sessions
   };
 }
@@ -643,6 +677,7 @@ function assembleProgram(settings, sessions) {
 const ENGINE = {
   MUSCLES, PATTERNS, EXERCISE_LIBRARY,
   FLOOR_GROWTH, SOFT_CAP, HARD_CAP, PRIORITY_CAP,
+  SESSION_MUSCLE_CAP, FAILURE_SPACING_HOURS,
   generateProgram, applyRecoveryWeek, fromLibrary,
   defaultReps, defaultRir,
   audit, whyThisProgram, bandFor,

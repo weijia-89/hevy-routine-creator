@@ -4,7 +4,7 @@ Reviewer: Phase 3 REVIEW subagent, fresh-context, 2026-12-24. Companion to ADVER
 
 Scope: full rows for sources that back engine decision-rules (the load-bearing core). One-line rows for T2/T3 sources used only as context. COI column states what was actually verified this pass; "not verified" means no funder statement was retrieved, not that no COI exists. The fixer should pull funding/COI statements for every "not verified" full row before Phase 1.
 
-Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, PELLAND2024, PELLAND2025) is load-bearing in three briefs (02, 03, 04). This is the run's largest shared-source cluster and is treated in ADVERSARIAL_REVIEW.md Pass 2.
+Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, SOUSA2024, PELLAND2025) is load-bearing in three briefs (02, 03, 04). This is the run's largest shared-source cluster and is treated in ADVERSARIAL_REVIEW.md Pass 2; see the COI notes on the ROBINSON2024 and PELLAND2025 rows below.
 
 ## Full rows (decision-rule backing)
 
@@ -52,14 +52,14 @@ Independence note: the Zourdos-lab meta-regression family (ROBINSON2024, PELLAND
 - What it tests: Bayesian multilevel meta-regressions of weekly volume and frequency on hypertrophy and strength; fractional vs total vs direct set quantification.
 - Sample scope: 67 studies, 2,058 participants; frequency-hypertrophy model 35 studies/220 effects; frequency-strength model 66 studies/490 effects.
 - Methodology transparency: high. Verified this pass: journal version published online 2025-12-04, Sports Medicine vol 56:481-505 (2026), DOI 10.1007/s40279-025-02344-w, PMID 41343037, full text openly retrievable on Springer. Numbers in briefs 02 and 04 (0.24%/set volume slope, 0.32% [-0.14, 0.82] frequency-hypertrophy slope with 91.3% posterior, 3.27% [2.74, 3.84] frequency-strength slope with 100% posterior) match the retrieved full text exactly.
-- Independence/COI: not verified this pass; fixer should check the funding/COI statement (Zourdos lab has supplement-industry ties that should be confirmed rather than asserted).
+- Independence/COI: verified 2026-12-24 (Phase 1 pass): no external funding declared in the paper; authors declare coaches-and-writers-in-the-fitness-industry status; Zourdos lab ties: Elemental Formulations scientific advisory board, RepOne advisor, MASS, project funding from Renaissance Periodization and Tonal. No confidence change to engine rules; never sole-support a magnitude on this cluster.
 - Registry-integrity action: the read-depth conflict (Discrepancy #3) is resolvable now — the journal body IS accessible, so lane 04's read:body claim is plausible and the row can be upgraded after the fixer reads the journal body and re-checks brief 02's verbatim quotes against the journal text (preprint wording may differ). **[folded back 2026-12-24]:** done — journal body read (open access, Sports Med 56:481-505); row upgraded to read:body; Discrepancy #3 closed; brief 02's verbatim quotes all re-verified against the published wording.
 
 ### ROBINSON2024 — brief 03 (central)
 - What it tests: meta-regressions of estimated RIR (proximity to failure) on strength and hypertrophy.
 - Sample scope: strength 243 effects / 55 studies; hypertrophy 140 effects / 26 studies.
 - Methodology transparency: verified this pass from the Abertay accepted manuscript: "This exploratory meta-analysis was performed without a systematic search and was not preregistered." Studies were assembled from prior meta-analyses plus author awareness. Brief 03 treats it as T1 without recording this limit. **[folded back 2026-12-24]:** caveat added to brief 03 at the 0-5 RIR quote and in the contested sub-claim weighting line.
-- Independence/COI: not verified.
+- Independence/COI: verified 2026-12-24 (Phase 1 pass): no external funding declared in the paper; authors declare coaches-and-writers-in-the-fitness-industry status; Zourdos lab ties: Elemental Formulations scientific advisory board, RepOne advisor, MASS, project funding from Renaissance Periodization and Tonal. No confidence change to engine rules; never sole-support a magnitude on this cluster.
 - Verdict: real and correctly quoted (β = -0.019 [-0.035, -0.004] verified verbatim), but the brief must carry the exploratory/non-preregistered caveat; it weakens the "authors suggest 0-5 RIR" recommendation more than brief 03 lets on.
 
 ### REFALO2022 / GRGIC2022a / REFALO2024 / CARROLL2019 — brief 03
@@ -126,7 +126,7 @@ Closes the Loop 3 egress limitation: primaries re-retrieved directly instead of 
 - ENES2024a / ENES2024b — T2 abstracts; per-muscle null context for brief 02.
 - ISRAETEL2017 / NUCKOLS2022 / AELLIC2022 / RPHUBVISUALIZER — T3 commercial/fan sources; used as coach-construct context, correctly never load-bearing; RPHUBVISUALIZER and AELLIC2022 carry unverified provenance (fan site, uncaptured year).
 - BAZVALLE2022 — T1 SR, 6 RCTs, read:body; binning-limitation critique of it (AELLIC) is non-peer-reviewed; brief 02 handles this correctly.
-- PELLAND2024 (recovery review) — T3, PMC, read:body; secondary support for 24-48 h claim.
+- SOUSA2024 (recovery review; formerly PELLAND2024, see REFERENCES.md Discrepancies #5) — T3, PMC, read:body; secondary support for 24-48 h claim.
 - FLORIDAATLANTICUNIVERSITY2024 — press coverage of ROBINSON2024; direction-only; correctly never sole support.
 - SCHOENFELD2019b / GRGIC2018 / SCHOENFELD2016 / SCHOENFELD2018 — abstract-depth metas for brief 04; magnitudes corroborated via PELLAND2025 read:body; acceptable as handled.
 - CUTHBERT2021 / ZARONI2019 / BRIGATTO2019 / THOMAS2016 / GOMES2019 — brief 04 trial base; Zaroni via third-party PDF mirror (paulogentil.com) with DOI abstract confirming quotes; acceptable, note mirror provenance.
