@@ -111,10 +111,20 @@
     }
   }
 
+  function isObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
   function validateProgram(data) {
-    return data && data.format === 'hevy-routine-program/1' &&
-      Array.isArray(data.sessions) && data.sessions.length > 0 &&
-      data.sessions.every(s => s && Array.isArray(s.exercises));
+    if (!isObject(data) || data.format !== 'hevy-routine-program/1') return false;
+    if (typeof data.goal !== 'string' || typeof data.experience !== 'string' ||
+        typeof data.availability !== 'string') return false;
+    if (!Array.isArray(data.sessions) || data.sessions.length === 0) return false;
+    return data.sessions.every(session =>
+      isObject(session) && Array.isArray(session.exercises) &&
+      session.exercises.every(ex =>
+        isObject(ex) && typeof ex.name === 'string' &&
+        ex.sets != null && ex.repMin != null && ex.repMax != null));
   }
 
   // --- rendering --------------------------------------------------------------
@@ -402,7 +412,7 @@
         document.getElementById('import-msg').textContent = '';
         render();
       } catch (e) {
-        msg.textContent = 'That file is not a hevy-routine-program/1 JSON file. Import a file exported from this app.';
+        msg.textContent = 'That file was not imported. Import a complete hevy-routine-program/1 JSON file exported from this app.';
       }
     };
     reader.readAsText(file);
@@ -472,8 +482,8 @@
       const dir = action === 'move-up' ? -1 : 1;
       const target = btn.getAttribute('data-target');
       const parts = target.split('.');
-      if (parts.length === 1) moveSession(+parts[0], dir);
-      else moveExercise(+parts[0], +parts[1], dir);
+      if (parts[0] === 's') moveSession(+parts[1], dir);
+      else if (parts[0] === 'e') moveExercise(+parts[1], +parts[2], dir);
     }
   });
 
