@@ -156,6 +156,17 @@ test('a malformed import shows an error and keeps the current program @critical'
   }
 });
 
+test('an incomplete import leaves the current program, storage and editor unchanged @critical', async ({ page }) => {
+  await page.goto('/');
+  await generate(page);
+  const before = await visibleState(page);
+  const storageBefore = await page.evaluate(() => localStorage.getItem('hevy-routine-designer:program'));
+  await importText(page, '{"format":"hevy-routine-program/1","sessions":[{"exercises":[{}]}]}');
+  await expect(page.locator('#import-msg')).not.toBeEmpty();
+  expect(await visibleState(page)).toEqual(before);
+  expect(await page.evaluate(() => localStorage.getItem('hevy-routine-designer:program'))).toEqual(storageBefore);
+});
+
 test('a rejected import with a valid format tag leaves the program editable @critical', async ({ page }) => {
   await page.goto('/');
   await importText(page, chestProgram());
