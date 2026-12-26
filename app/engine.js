@@ -597,6 +597,8 @@ function whyThisProgram(program) {
     out.push(`Reduced week: ${floor.setsPerPattern[0]}-${floor.setsPerPattern[1]} hard sets per movement pattern. Loads and effort stay unchanged.`);
   } else if (program.goal === 'maintain') {
     out.push(`Maintenance: ${band[0]}-${band[1]} fractional sets per muscle per week. Load and effort stay high.`);
+  } else if (program.sessionLength === 'snack') {
+    out.push('Snack: a short pattern-coverage session.');
   } else {
     out.push(`Volume: target ${band[0]}-${band[1]} fractional weekly sets per muscle.`);
   }
@@ -669,8 +671,15 @@ function snackSessions(settings, n, lib) {
   for (let i = 0; i < n; i++) {
     const exercises = [];
     const used = new Set();
-    const pick = pattern => lib.find(e => patternOf(e) === pattern && e.compound && !used.has(e.id))
-      || lib.find(e => patternOf(e) === pattern && !used.has(e.id));
+    const pick = pattern => {
+      const available = e => patternOf(e) === pattern && !used.has(e.id);
+      // Prefer a hamstring hinge when the library has one (bodyweight Nordic).
+      if (pattern === 'hinge') {
+        const ham = lib.find(e => available(e) && e.muscle === 'hamstrings');
+        if (ham) return ham;
+      }
+      return lib.find(e => available(e) && e.compound) || lib.find(available);
+    };
     let letter = 0;
     for (const [a, b] of [['push', 'pull'], ['squat', 'hinge']]) {
       const left = pick(a);
@@ -692,6 +701,15 @@ function snackSessions(settings, n, lib) {
     }
     const core = pick('core');
     if (core) exercises.push(makeExercise(core, settings.goal, { sets: 2 }));
+    const addOption = ids => {
+      const entry = lib.find(e => ids.includes(e.id) && !used.has(e.id));
+      if (!entry) return;
+      used.add(entry.id);
+      exercises.push(makeExercise(entry, settings.goal, { sets: 2 }));
+    };
+    // Enabled toggles add one library option from that set.
+    if (settings.lowerBackOptions) addOption(LOWER_BACK_OPTION_IDS);
+    if (settings.shoulderOptions) addOption(SHOULDER_OPTION_IDS);
     sessions.push({ name: `Session ${i + 1}`, exercises });
   }
   return sessions;
@@ -710,9 +728,10 @@ function generateProgram(settings) {
   requirePatternCoverage(lib);
   const minutes = resolvedMinutes(settings);
   const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
-  const sessions = settings.sessionLength === 'snack'
-    ? snackSessions(settings, n, lib)
-    : (onFloor ? floorSessions(settings, n, lib) : growthSessions(settings, n, lib));
+  // Maintain and reduced weeks keep the floor path even when the session is a snack.
+  const sessions = onFloor
+    ? floorSessions(settings, n, lib)
+    : (settings.sessionLength === 'snack' ? snackSessions(settings, n, lib) : growthSessions(settings, n, lib));
   const trims = minutes == null ? []
     : sessions.flatMap(s => fitToBudget(s, minutes));
   return assembleProgram({ ...settings, minutesPerSession: minutes }, sessions, trims);
@@ -824,8 +843,8 @@ function floorSessions(settings, n, lib) {
   const a = Math.ceil(sp / 2);
   const b = Math.floor(sp / 2);
   const layout = n === 1
-    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['hipthrust', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
-    : [[['bench', a], ['row', a], ['squat', a], ['hipthrust', b], ['crunch', a], ['latraise', 1]],
+    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['deadlift', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
+    : [[['bench', a], ['row', a], ['squat', a], ['deadlift', b], ['crunch', a], ['latraise', 1]],
       [['incline', b], ['pulldown', b], ['squat', b], ['legcurl', a], ['deadbug', b], ['curl', 1], ['pushdown', 1]]];
 
   return layout.map((slots, i) => {

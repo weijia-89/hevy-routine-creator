@@ -1673,6 +1673,82 @@ test('add-exercise list omits Romanian deadlift', () => {
   assert(options.includes('Hip thrust'), options.join(', '));
 });
 
+test('snack weekly table shows set counts without below-band, growth-floor, or not-trained status', () => {
+  const page = openPage();
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
+  page.generate();
+  const table = page.text('program-area');
+  assert(/chest 6/.test(table), table);
+  assert(/shoulders 3/.test(table), table);
+  assert(/calves 0/.test(table), table);
+  assert(!/below productive band|below the growth floor|not trained/.test(table), table);
+});
+
+test('default 45-minute weekly table still flags muscles below the growth band', () => {
+  const page = openPage();
+  page.generate();
+  const table = page.text('program-area');
+  assert(/below productive band|below the growth floor/.test(table), table);
+});
+
+test('snack radio label keeps a short session and does not promise supersets', () => {
+  const pageHtml = read('index.html');
+  const label = (pageHtml.match(/value="snack"[^>]*>[^<]*/) || [''])[0];
+  assert(/Exercise snack/i.test(label), label);
+  assert(/short/i.test(label), label);
+  assert(!/superset/i.test(label), label);
+});
+
+test('snack plus reduced week or maintain keeps the floor path', () => {
+  const reduced = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack', availability: 'reduced', olderFloor: true });
+  assert(reduced.sessions.length <= 2, `reduced snack built ${reduced.sessions.length} sessions`);
+  const reducedPatterns = ENGINE.weeklyPatternTotals(reduced);
+  for (const p of ['push', 'pull', 'squat', 'hinge', 'core']) {
+    assert(reducedPatterns[p] <= 5, `${p} snack+reduced is ${reducedPatterns[p]}, still on the snack volume path`);
+  }
+  assert(!noteTexts(reduced).some(t => /6 sets this week is above the reduced-week floor/.test(t)), noteTexts(reduced).join(' | '));
+
+  const maintain = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionLength: 'snack' });
+  assert(maintain.sessions.length <= 2, `maintain snack built ${maintain.sessions.length} sessions`);
+  const ham = muscleSets(maintain.sessions).hamstrings || 0;
+  assert(ham <= 6, `maintain snack hamstrings ${ham} looks like growth snack volume`);
+});
+
+test('snack generate places one enabled movement option from each toggle that is on', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack', lowerBackOptions: true, shoulderOptions: true });
+  const generated = allNames(snack);
+  assert(generated.some(n => BACK_OPTION_NAMES.includes(n)), generated.join());
+  assert(generated.some(n => SHOULDER_OPTION_NAMES.includes(n)), generated.join());
+});
+
+test('maintain floor layout keeps a hamstring-primary hinge so hamstrings reach the 2-set floor', () => {
+  for (const sessionsPerWeek of [1, 2, 3]) {
+    const program = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionsPerWeek, sessionLength: 'shorter' });
+    const ham = muscleSets(program.sessions).hamstrings || 0;
+    assert(ham >= 2, `${sessionsPerWeek} sessions: hamstrings ${ham}`);
+    assert(!noteTexts(program).some(t => /^Hamstrings: .*below the maintenance range/.test(t)), noteTexts(program).join(' | '));
+    assert(allNames(program).some(n => /deadlift|leg curl|nordic curl|good morning/i.test(n)), allNames(program).join());
+  }
+});
+
+test('bodyweight snack picks a hamstring hinge when one is in the library', () => {
+  const snack = generateProgram({ ...base, equipment: [], sessionLength: 'snack' });
+  const generated = allNames(snack);
+  assert(generated.some(n => /nordic curl/i.test(n)), generated.join());
+  const ham = muscleSets(snack.sessions).hamstrings || 0;
+  assert(ham > 0, `bodyweight snack hamstrings ${ham}: ${generated.join()}`);
+});
+
+test('hypertrophy snack why-copy is a short pattern-coverage session, not a 10-20 set target', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack' });
+  const why = whyThisProgram(snack).join('\n');
+  assert(/short pattern-coverage session/i.test(why), why);
+  assert(!/target 10-20 fractional weekly sets/.test(why), why);
+  const shorter = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
+  assert(/target 10-20 fractional weekly sets/.test(whyThisProgram(shorter).join('\n')));
+});
+
 let pass = 0;
 let fail = 0;
 for (const [name, fn] of tests) {
