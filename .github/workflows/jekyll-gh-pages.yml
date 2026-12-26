@@ -34,6 +34,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Run engine tests
         run: node app/tests/test-engine.js
+      - name: Run offline Python tests
+        run: python3 -m unittest discover -s tests -v
       # Installed outside the workspace, because Jekyll publishes the workspace.
       - name: Install Playwright
         run: npm install --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit --no-fund playwright@1.66.1

@@ -1,0 +1,92 @@
+{
+  "page": 1,
+  "page_count": 1,
+  "workouts": [
+    {
+      "id": "w-old",
+      "title": "Old session",
+      "routine_id": null,
+      "start_time": "2026-12-10T12:00:00Z",
+      "end_time": "2026-12-10T13:00:00Z",
+      "exercises": [
+        {
+          "title": "Barbell bench press",
+          "exercise_template_id": "BENCH1",
+          "sets": [
+            {"index": 0, "type": "normal", "weight_kg": 60, "reps": 8, "rpe": 8}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "w-prev",
+      "title": "Session A",
+      "routine_id": null,
+      "start_time": "2026-12-22T12:00:00Z",
+      "end_time": "2026-12-22T13:00:00Z",
+      "exercises": [
+        {
+          "title": "Barbell Bench Press",
+          "exercise_template_id": "BENCH1",
+          "sets": [
+            {"index": 0, "type": "warmup", "weight_kg": 40, "reps": 8, "rpe": 6},
+            {"index": 1, "type": "normal", "weight_kg": 57.5, "reps": 10, "rpe": 8},
+            {"index": 2, "type": "normal", "weight_kg": 57.5, "reps": 10, "rpe": 8},
+            {"index": 3, "type": "normal", "weight_kg": 57.5, "reps": 9, "rpe": 8}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "w-last",
+      "title": "Session B",
+      "routine_id": null,
+      "start_time": "2026-12-24T12:00:00Z",
+      "end_time": "2026-12-24T13:00:00Z",
+      "exercises": [
+        {
+          "title": "Barbell bench press",
+          "exercise_template_id": "BENCH1",
+          "sets": [
+            {"index": 0, "type": "warmup", "weight_kg": 40, "reps": 10, "rpe": 6},
+            {"index": 1, "type": "normal", "weight_kg": 60, "reps": 12, "rpe": 8},
+            {"index": 2, "type": "normal", "weight_kg": 60, "reps": 12, "rpe": 8},
+            {"index": 3, "type": "normal", "weight_kg": 60, "reps": 12, "rpe": 8}
+          ]
+        },
+        {
+          "title": "Seated cable row",
+          "exercise_template_id": "ROW1",
+          "sets": [
+            {"index": 0, "type": "normal", "weight_kg": 50, "reps": 10, "rpe": 8},
+            {"index": 1, "type": "normal", "weight_kg": 50, "reps": 10, "rpe": 8}
+          ]
+        },
+        {
+          "title": "Cable Fly",
+          "exercise_template_id": "FLY1",
+          "sets": [
+            {"index": 0, "type": "normal", "weight_kg": 12, "reps": 12, "rpe": 8}
+          ]
+        },
+        {
+          "title": "Push-up",
+          "exercise_template_id": "PUSH1",
+          "sets": [
+            {"index": 0, "type": "normal", "weight_kg": null, "reps": 12, "rpe": 8.5},
+            {"index": 1, "type": "normal", "weight_kg": null, "reps": 11, "rpe": 8.5}
+          ]
+        },
+        {
+          "title": "Goblet squat",
+          "exercise_template_id": "GOB1",
+          "sets": [
+            {"index": 0, "type": "normal", "weight_kg": 24, "reps": 12, "rpe": null},
+            {"index": 1, "type": "normal", "weight_kg": 24, "reps": 12, "rpe": null},
+            {"index": 2, "type": "normal", "weight_kg": 24, "reps": 12, "rpe": null}
+          ]
+        }
+      ]
+    }
+  ]
+}

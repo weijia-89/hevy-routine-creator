@@ -191,6 +191,26 @@ def fetch_all_templates(api_key: str) -> list[dict[str, Any]]:
     return templates
 
 
+def fetch_workouts_page(api_key: str, page: int = 1) -> dict[str, Any]:
+    if page < 1:
+        raise ValueError("Workout page must be 1 or greater.")
+    return api_request("GET", f"/v1/workouts?page={page}&pageSize={PAGE_SIZE}", api_key)
+
+
+def fetch_workouts(api_key: str) -> list[dict[str, Any]]:
+    workouts: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        res = fetch_workouts_page(api_key, page)
+        batch = res.get("workouts") or []
+        workouts.extend(batch)
+        page_count = int(res.get("page_count") or page)
+        if page >= page_count or not batch:
+            break
+        page += 1
+    return workouts
+
+
 def resolve_template(
     candidates: list[str],
     templates: list[dict[str, Any]],
@@ -350,6 +370,13 @@ def cmd_list_templates(filter_text: str | None) -> int:
     return 0
 
 
+def cmd_list_workouts(page: int) -> int:
+    api_key = _get_api_key()
+    res = fetch_workouts_page(api_key, page)
+    print(json.dumps(res, indent=2))
+    return 0
+
+
 def cmd_create(
     apply: bool,
     skip_missing: bool,
@@ -398,6 +425,9 @@ def main() -> int:
     p_lt = sub.add_parser("list-templates", help="List Hevy exercise templates.")
     p_lt.add_argument("filter", nargs="?", help="Optional keyword filter (e.g. 'wrist', 'neck').")
 
+    p_lw = sub.add_parser("list-workouts", help="List one page of Hevy workouts (pageSize=10).")
+    p_lw.add_argument("--page", type=int, default=1, help="Workout page number (default: 1).")
+
     p_cr = sub.add_parser("create", help="Dry-run or create the new routine (POST /v1/routines).")
     p_cr.add_argument("--apply", action="store_true", help="Actually POST the new routine to Hevy.")
     p_cr.add_argument("--skip-missing", action="store_true", help="Create even if some templates did not match.")
@@ -415,6 +445,8 @@ def main() -> int:
             return cmd_self_test()
         if args.cmd == "list-templates":
             return cmd_list_templates(args.filter)
+        if args.cmd == "list-workouts":
+            return cmd_list_workouts(args.page)
         if args.cmd == "create":
             return cmd_create(args.apply, args.skip_missing, parse_overrides(args.override), args.title, args.notes)
     except Exception as exc:
