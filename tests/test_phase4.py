@@ -600,6 +600,95 @@ class HevyWorkoutsTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(("POST", "/v1/routines"), calls)
 
+    def _program_templates(self):
+        return [
+            {"id": "bench", "title": "Barbell bench press"},
+            {"id": "row", "title": "Seated cable row"},
+            {"id": "goblet", "title": "Goblet squat"},
+            {"id": "pushup", "title": "Push-up"},
+        ]
+
+    def test_program_dry_run_maps_sessions_and_does_not_post(self):
+        import create_routine
+
+        calls = []
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            calls.append(method)
+            if method == "GET":
+                return {"exercise_templates": self._program_templates(), "page_count": 1}
+            raise AssertionError("POST ran without apply")
+
+        with mock.patch.object(create_routine, "api_request", side_effect=fake_request):
+            with mock.patch.object(create_routine, "_get_api_key", return_value="phase4-secret-do-not-leak-9f3a"):
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    code = create_routine.cmd_create_program(str(PROGRAM_PATH), False, {})
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertNotIn("POST", calls)
+        self.assertIn("Health block", out)
+        self.assertIn("Barbell bench press", out)
+        self.assertNotIn("phase4-secret-do-not-leak-9f3a", out)
+
+    def test_program_apply_posts_once_per_session(self):
+        import create_routine
+
+        posts = []
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            if method == "GET":
+                return {"exercise_templates": self._program_templates(), "page_count": 1}
+            posts.append(body)
+            return {"routine": {"id": f"r{len(posts)}"}}
+
+        with mock.patch.object(create_routine, "api_request", side_effect=fake_request):
+            with mock.patch.object(create_routine, "_get_api_key", return_value="k"):
+                with redirect_stdout(io.StringIO()):
+                    code = create_routine.cmd_create_program(str(PROGRAM_PATH), True, {})
+        self.assertEqual(code, 0)
+        self.assertEqual(len(posts), 3)
+        first = posts[0]["routine"]
+        self.assertIn("Session 1", first["title"])
+        bench = first["exercises"][0]
+        self.assertEqual(bench["exercise_template_id"], "bench")
+        self.assertEqual(len(bench["sets"]), 3)
+        self.assertEqual(bench["sets"][0]["rep_range"], {"start": 8, "end": 12})
+        self.assertEqual(bench["sets"][0]["weight_kg"], 60)
+
+    def test_program_apply_refuses_unmatched_and_fuzzy_only_names(self):
+        import create_routine
+
+        posts = []
+        templates = [{"id": "bench", "title": "Bench Press (Barbell)"}]
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            if method == "GET":
+                return {"exercise_templates": templates, "page_count": 1}
+            posts.append(body)
+            return {"routine": {"id": "r1"}}
+
+        with mock.patch.object(create_routine, "api_request", side_effect=fake_request):
+            with mock.patch.object(create_routine, "_get_api_key", return_value="k"):
+                with redirect_stdout(io.StringIO()):
+                    code = create_routine.cmd_create_program(str(PROGRAM_PATH), True, {})
+        self.assertEqual(code, 1)
+        self.assertEqual(posts, [])
+
+    def test_program_rejects_invalid_json_before_network(self):
+        import create_routine
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+            handle.write("{not json")
+            path = handle.name
+        try:
+            with mock.patch.object(create_routine, "_get_api_key", side_effect=AssertionError("key read")):
+                with redirect_stdout(io.StringIO()):
+                    code = create_routine.cmd_create_program(path, False, {})
+        finally:
+            os.unlink(path)
+        self.assertEqual(code, 1)
+
 
 class McpServerTests(unittest.TestCase):
     def start(self) -> subprocess.Popen:
