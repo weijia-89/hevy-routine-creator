@@ -17,6 +17,8 @@ Educational example only -- not medical or training advice.
 from __future__ import annotations
 
 import argparse
+import csv
+import io
 import json
 import os
 import re
@@ -380,9 +382,108 @@ def cmd_list_workouts(page: int) -> int:
 PAIR_IDS = {"A": 1, "B": 2, "C": 3}
 
 
+def _csv_list(text: str) -> list[str]:
+    return [part.strip() for part in str(text or "").split(";") if part.strip()]
+
+
+def _csv_int(text: str) -> int | None:
+    raw = str(text or "").strip()
+    if raw == "":
+        return None
+    return int(raw)
+
+
+def parse_program_csv(text: str) -> dict[str, Any]:
+    rows = list(csv.reader(io.StringIO(text)))
+    data: dict[str, Any] = {"sessions": []}
+    sessions: dict[str, dict[str, Any]] = {}
+    section = "settings"
+    labels = {
+        "Format": "format",
+        "Name": "name",
+        "Goal": "goal",
+        "Experience": "experience",
+        "Availability": "availability",
+        "Older floor": "olderFloor",
+        "Failure opt-in": "failureOptIn",
+        "Priority muscle": "priorityMuscle",
+        "Equipment": "equipment",
+        "Avoid": "avoid",
+        "Minutes per session": "minutesPerSession",
+        "Session length": "sessionLength",
+        "Lower back options": "lowerBackOptions",
+        "Shoulder options": "shoulderOptions",
+        "Sessions per week": "sessionsPerWeek",
+        "Scheme": "scheme",
+    }
+    for row in rows:
+        if not row or all(not str(cell).strip() for cell in row):
+            continue
+        if row[0] == "Session" and len(row) > 1 and row[1] == "Exercise":
+            section = "exercises"
+            continue
+        if row[0] == "Muscle" and len(row) > 1 and row[1] == "Weekly sets":
+            section = "totals"
+            continue
+        if row[0] == "Trim session":
+            section = "trims"
+            data["trims"] = []
+            continue
+        if row[0] == "Log exercise":
+            section = "log"
+            data["progressionLog"] = []
+            continue
+        if section == "settings":
+            key = labels.get(row[0])
+            if not key:
+                continue
+            raw = row[1] if len(row) > 1 else ""
+            if key in {"olderFloor", "failureOptIn", "lowerBackOptions", "shoulderOptions"}:
+                if raw in {"true", "false"}:
+                    data[key] = raw == "true"
+            elif key in {"equipment", "avoid"}:
+                data[key] = _csv_list(raw)
+            elif key == "minutesPerSession":
+                data[key] = None if raw == "" else float(raw) if "." in raw else int(raw)
+            elif key == "sessionsPerWeek":
+                data[key] = _csv_int(raw)
+            elif raw != "" or key in {"format", "name", "priorityMuscle"}:
+                data[key] = raw
+            continue
+        if section == "exercises":
+            session_name = row[0]
+            if session_name not in sessions:
+                session = {"name": session_name, "exercises": []}
+                sessions[session_name] = session
+                data["sessions"].append(session)
+            exercise = {
+                "name": row[1],
+                "pattern": row[2],
+                "muscle": row[3],
+                "sets": _csv_int(row[6]),
+                "repMin": _csv_int(row[7]),
+                "repMax": _csv_int(row[8]),
+                "rir": _csv_int(row[10]),
+                "pair": row[11] or None,
+            }
+            if row[4]:
+                exercise["synergists"] = _csv_list(row[4])
+            if row[5] in {"true", "false"}:
+                exercise["compound"] = row[5] == "true"
+            if row[9]:
+                exercise["unit"] = row[9]
+            sessions[session_name]["exercises"].append(exercise)
+    return data
+
+
 def load_program(path: str) -> dict[str, Any]:
     with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
+        text = handle.read()
+    stripped = text.lstrip("\ufeff").lstrip()
+    if stripped.startswith("{"):
+        data = json.loads(text)
+    else:
+        data = parse_program_csv(text)
     if not isinstance(data, dict) or data.get("format") != "hevy-routine-program/1":
         raise ValueError("It is not a hevy-routine-program/1 file.")
     sessions = data.get("sessions")

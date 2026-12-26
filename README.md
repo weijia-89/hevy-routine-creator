@@ -62,10 +62,10 @@ python3 create_routine.py create
 python3 create_routine.py create --apply
 
 # Preview a designer export. Nothing is sent.
-python3 create_routine.py create --program path/to/exported-program.json
+python3 create_routine.py create --program path/to/exported-routine.csv
 
 # Create one new Hevy routine per session from that export
-python3 create_routine.py create --program path/to/exported-program.json --apply
+python3 create_routine.py create --program path/to/exported-routine.csv --apply
 ```
 
 ### Flags for `create`
@@ -77,7 +77,7 @@ python3 create_routine.py create --program path/to/exported-program.json --apply
 | `--override 'Label=TEMPLATE_ID'` | Map one exercise label to one template ID. Repeat the flag for more. |
 | `--title '...'` | Routine title. |
 | `--notes '...'` | Routine notes. |
-| `--program PATH` | Read a designer `hevy-routine-program/1` export. Dry-run stays the default. `--apply` creates one new routine per session. Unmatched or fuzzy-only names block `--apply`. |
+| `--program PATH` | Read a designer routine CSV, or an older JSON export. Dry-run stays the default. `--apply` creates one new routine per session. Unmatched or fuzzy-only names block `--apply`. |
 
 If the dry run prints `NOT FOUND` for an exercise, run `list-templates`
 with a keyword. Then map the exercise with `--override`.
@@ -120,7 +120,7 @@ Live designer: https://weijia-89.github.io/hevy-routine-creator/app/
 
 Decision record: `docs/adr/2026-12-25-engine-owns-training-decisions.md`.
 
-The designer in `app/` can reorder sessions and exercises. Pattern and muscle stay read-only after a move is added. Library lifts also keep a read-only unit. Last-session and load fields stay folded until you open them. Import is refused when the file is incomplete, when a session has no exercises, when Romanian deadlift is present, when a library lift's pattern or muscle does not match the library, when sessionsPerWeek does not match the session count, and when a superset letter is not on exactly two exercises. The designer clears a leftover letter before it saves. Agonist-antagonist pairing stays an audit note. The library includes brief 08–10 resistance options; the engine never assesses injuries. Apply progression uses last-session reps you enter; double progression adds reps, then load. Session marks, a forgiven streak, an if-then plan, and schedule-fit presets stay in the browser. Marks use a separate local record from the program file.
+The designer in `app/` can reorder sessions and exercises. Pattern and muscle stay read-only after a move is added. Library lifts also keep a read-only unit. Last-session and load fields stay folded until you open them. Import is refused when the file is incomplete, when a session has no exercises, when Romanian deadlift is present, when a library lift's pattern or muscle does not match the library, when sessionsPerWeek does not match the session count, and when a superset letter is not on exactly two exercises. The designer clears a leftover letter before it saves. Agonist-antagonist pairing stays an audit note. Export writes a Google Sheets CSV of the full routine. Import accepts that CSV or an older JSON file. The library includes brief 08–10 resistance options; the engine never assesses injuries. Apply progression uses last-session reps you enter; double progression adds reps, then load. Session marks, a forgiven streak, an if-then plan, and schedule-fit presets stay in the browser. Marks use a separate local record from the program file.
 
 ## Live agent
 

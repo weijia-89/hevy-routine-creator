@@ -180,11 +180,11 @@
 
   <section aria-labelledby="files-heading">
     <h2 id="files-heading">Save, export, import</h2>
-    <p>The program saves in this browser. Export and import use the same JSON format. To create Hevy routines from an export, run the local CLI. The API key stays in the environment and never enters this page.</p>
+    <p>The program saves in this browser. Export writes a Google Sheets CSV of the full routine. Import accepts that CSV or an older JSON file. To create Hevy routines from an export, run the local CLI. The API key stays in the environment and never enters this page.</p>
     <div class="btn-row">
-      <button type="button" id="export-btn" class="btn">Export JSON</button>
-      <button type="button" id="import-btn" class="btn">Import JSON</button>
-      <input type="file" id="import-file" accept=".json,application/json" hidden>
+      <button type="button" id="export-btn" class="btn">Export routine</button>
+      <button type="button" id="import-btn" class="btn">Import routine</button>
+      <input type="file" id="import-file" accept=".csv,.json,text/csv,application/json" hidden>
       <span id="save-status" class="muted" role="status"></span>
     </div>
     <p id="import-msg" class="error-text" role="alert"></p>
