@@ -1,0 +1,10 @@
+[
+  {
+    "updated_at": "2026-12-26T22:52:38Z",
+    "body": "<!-- trainer-codereview-hevy-routine-creator-weijia-89-review-gate-6479 -->\nhead=abcdef0 verdict=APPROVE\nOlder current-head approve."
+  },
+  {
+    "updated_at": "2026-12-26T22:54:58Z",
+    "body": "<!-- trainer-codereview-hevy-routine-creator-weijia-89-review-gate-6479 -->\nhead=abcdef0 verdict=REQUEST_CHANGES\nLatest current-head request."
+  }
+]
