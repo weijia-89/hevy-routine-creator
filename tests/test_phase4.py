@@ -885,6 +885,83 @@ class HevyWorkoutsTests(unittest.TestCase):
         payload = json.loads(proc.stdout)
         self.assertFalse(payload["posted"])
 
+    def test_csv_program_round_trip_matches_full_review_probes(self):
+        import create_routine
+
+        csv_text = (
+            "Format,hevy-routine-program/1\n"
+            "Name,Full probes\n"
+            "Goal,hypertrophy\n"
+            "Experience,experienced\n"
+            "Availability,normal\n"
+            "Older floor,TRUE\n"
+            "Failure opt-in,FALSE\n"
+            "Avoid,Face pull\\; band\n"
+            "Sessions per week,2\n"
+            "\n"
+            "Session,Exercise,Pattern,Muscle,Synergists,Compound,Sets,Rep min,Rep max,Unit,RIR,Superset,Load,Load step,Last reps,Last RIR,Last load,Prev reps,Prev load,Next reps,Applied from\n"
+            "Day,'=1+1,push,chest,,TRUE,3,6,8,reps,2,,60,2.5,8; 8; 7,2,60,10; 10; 9,55,8; 8; 8,week-1\n"
+            "\n"
+            "Day,Barbell row,pull,back,,,3,6,8,reps,2,,40,2.5,,,,,,,\n"
+            "\n"
+            "Log exercise,Field,From,To,Reason,Brief\n"
+            "Bench Press,nextReps,\"12,12,12\",\"12,12,13\",add reps,02\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+            handle.write(csv_text)
+            path = handle.name
+        try:
+            data = create_routine.load_program(path)
+        finally:
+            os.unlink(path)
+        self.assertEqual(len(data["sessions"]), 2)
+        self.assertEqual([session["name"] for session in data["sessions"]], ["Day", "Day"])
+        exercise = data["sessions"][0]["exercises"][0]
+        self.assertEqual(exercise["name"], "=1+1")
+        self.assertEqual(exercise.get("load"), 60)
+        self.assertEqual(exercise.get("prevReps"), [10, 10, 9])
+        self.assertEqual(exercise.get("prevLoad"), 55)
+        self.assertEqual(exercise.get("nextReps"), [8, 8, 8])
+        self.assertEqual(exercise.get("appliedFrom"), "week-1")
+        self.assertEqual(data.get("avoid"), ["Face pull; band"])
+        self.assertEqual(data["progressionLog"][0]["from"], [12, 12, 12])
+        self.assertEqual(data["progressionLog"][0]["to"], [12, 12, 13])
+
+    def test_csv_engine_rejects_never_reach_hevy(self):
+        import create_routine
+
+        header = (
+            "Format,hevy-routine-program/1\n"
+            "Name,Reject\n"
+            "Goal,hypertrophy\n"
+            "Experience,experienced\n"
+            "Availability,normal\n"
+            "Older floor,true\n"
+            "Failure opt-in,false\n"
+            "Sessions per week,1\n"
+            "\n"
+            "Session,Exercise,Pattern,Muscle,Synergists,Compound,Sets,Rep min,Rep max,Unit,RIR,Superset,Load,Load step,Last reps,Last RIR,Last load,Prev reps,Prev load,Next reps,Applied from\n"
+        )
+        cases = (
+            ("rdl", header + "Day 1,Romanian deadlift,hinge,hamstrings,,,3,6,8,reps,2,,,,,,,,,,\n", "romanian deadlift"),
+            ("rir0", header + "Day 1,Barbell bench press,push,chest,,,3,6,8,reps,0,,,,,,,,,,\n", "rir"),
+        )
+        for label, csv_text, needle in cases:
+            with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+                handle.write(csv_text)
+                path = handle.name
+            try:
+                with mock.patch.object(create_routine, "_get_api_key", side_effect=AssertionError("key read")):
+                    with mock.patch.object(create_routine, "api_request", side_effect=AssertionError("Hevy GET")):
+                        err = io.StringIO()
+                        with redirect_stdout(io.StringIO()):
+                            with redirect_stderr(err):
+                                code = create_routine.cmd_create_program(path, False, {})
+            finally:
+                os.unlink(path)
+            self.assertEqual(code, 1, label)
+            self.assertIn(needle, err.getvalue().lower(), label)
+
 
 class McpServerTests(unittest.TestCase):
     def start(self) -> subprocess.Popen:

@@ -434,6 +434,17 @@ def _csv_number(text: str) -> float | int | None:
     return int(raw)
 
 
+def _csv_log_value(text: str) -> float | int | list[int] | None:
+    raw = str(text or "").strip()
+    if raw == "":
+        return None
+    if "," in raw:
+        parts = [part.strip() for part in raw.split(",")]
+        if parts and all(part.lstrip("-").isdigit() for part in parts):
+            return [int(part) for part in parts]
+    return _csv_number(raw)
+
+
 def _csv_int(text: str) -> int | None:
     raw = str(text or "").strip()
     if raw == "":
@@ -545,7 +556,29 @@ def parse_program_csv(text: str) -> dict[str, Any]:
                 last_load = _csv_number(row[16])
                 if last_load is not None:
                     exercise["lastLoad"] = last_load
+            if len(row) > 17 and row[17]:
+                exercise["prevReps"] = [_csv_int(part) for part in _csv_list(row[17])]
+            if len(row) > 18:
+                prev_load = _csv_number(row[18])
+                if prev_load is not None:
+                    exercise["prevLoad"] = prev_load
+            if len(row) > 19 and row[19]:
+                exercise["nextReps"] = [_csv_int(part) for part in _csv_list(row[19])]
+            if len(row) > 20 and row[20]:
+                exercise["appliedFrom"] = _csv_text(row[20])
             current["exercises"].append(exercise)
+            continue
+        if section == "log":
+            if "progressionLog" not in data:
+                data["progressionLog"] = []
+            data["progressionLog"].append({
+                "exercise": _csv_text(row[0] if row else ""),
+                "field": row[1] if len(row) > 1 else "",
+                "from": _csv_log_value(row[2] if len(row) > 2 else ""),
+                "to": _csv_log_value(row[3] if len(row) > 3 else ""),
+                "reason": row[4] if len(row) > 4 else "",
+                "brief": row[5] if len(row) > 5 else "",
+            })
     return data
 
 
