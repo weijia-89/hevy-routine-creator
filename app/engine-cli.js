@@ -10,7 +10,13 @@ const src = fs.readFileSync(path.join(__dirname, 'engine.js'), 'utf8');
 const ENGINE = new Function(src + '\nreturn ENGINE;')();
 
 const TOOLS = {
-  generate_program: (args) => ENGINE.generateProgram(args || {}),
+  generate_program: (args) => {
+    const input = args || {};
+    if (!input.goal || input.sessionsPerWeek == null || !input.experience || !input.availability) {
+      throw new Error('generate_program requires goal, sessionsPerWeek, experience, and availability.');
+    }
+    return ENGINE.generateProgram(input);
+  },
   audit_program: (args) => ENGINE.audit(args.program),
   why_this_program: (args) => ENGINE.whyThisProgram(args.program),
   apply_progression: (args) => ENGINE.applyProgression(args.program),

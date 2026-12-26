@@ -22,7 +22,9 @@ import weekly_review
 REPO = Path(__file__).resolve().parent
 ENGINE_CLI = REPO / "app" / "engine-cli.js"
 PROMPT_PATH = REPO / "docs" / "agent-prompt.md"
+FIXTURES = (REPO / "tests" / "fixtures").resolve()
 PROTOCOL = "2025-11-25"
+GENERATE_REQUIRED = ("goal", "sessionsPerWeek", "experience", "availability")
 
 ENGINE_TOOLS = {
     "generate_program",
@@ -56,7 +58,17 @@ def tool_list() -> list[dict[str, Any]]:
         {
             "name": "generate_program",
             "description": "Generate a program with the deterministic engine. The engine owns sets, loads, and RIR.",
-            "inputSchema": empty,
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "goal": {"type": "string"},
+                    "sessionsPerWeek": {"type": "integer"},
+                    "experience": {"type": "string"},
+                    "availability": {"type": "string"},
+                },
+                "required": ["goal", "sessionsPerWeek", "experience", "availability"],
+                "additionalProperties": True,
+            },
         },
         {
             "name": "audit_program",
@@ -176,8 +188,19 @@ def text_result(value: Any, is_error: bool = False) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
 
 
+def parse_apply(arguments: dict[str, Any]) -> bool:
+    if "apply" not in arguments or arguments.get("apply") is None:
+        return False
+    value = arguments["apply"]
+    if value is True:
+        return True
+    if value is False:
+        return False
+    raise ValueError("apply must be JSON true or JSON false.")
+
+
 def create_routine_tool(arguments: dict[str, Any]) -> dict[str, Any]:
-    apply = bool(arguments.get("apply"))
+    apply = parse_apply(arguments)
     api_key = create_routine._get_api_key()
     templates = create_routine.fetch_all_templates(api_key)
     title = arguments.get("title") or create_routine.DEFAULT_TITLE
@@ -210,9 +233,16 @@ def weekly_review_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     as_of = arguments.get("asOf")
     fixture = arguments.get("workoutsFixture")
     if fixture:
-        path = Path(fixture).expanduser().resolve()
+        path = Path(str(fixture)).expanduser()
+        if not path.is_absolute():
+            path = REPO / path
+        path = path.resolve()
+        try:
+            path.relative_to(FIXTURES)
+        except ValueError as exc:
+            raise ValueError("workoutsFixture must stay under tests/fixtures/.") from exc
         if path.suffix != ".json" or not path.is_file():
-            raise ValueError("workoutsFixture must be an existing JSON file.")
+            raise ValueError("workoutsFixture must be an existing JSON file under tests/fixtures/.")
         payload = json.loads(path.read_text(encoding="utf-8"))
         tz_name = "UTC"
     else:
@@ -227,7 +257,11 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name in ENGINE_TOOLS:
         args = arguments
         if name == "generate_program":
-            args = arguments
+            missing = [key for key in GENERATE_REQUIRED if args.get(key) in (None, "")]
+            if missing:
+                raise ValueError(
+                    "generate_program requires goal, sessionsPerWeek, experience, and availability."
+                )
         return text_result(call_engine(name, args))
     if name == "list_exercise_templates":
         api_key = create_routine._get_api_key()

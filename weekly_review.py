@@ -29,6 +29,7 @@ LIABILITY = (
 )
 WINDOW_DAYS = 7
 LOAD_UNIT = "kilograms"
+LAST_SESSION_FIELDS = ("lastReps", "lastRir", "lastLoad", "prevReps", "prevLoad", "appliedFrom")
 
 
 def _tz(tz_name: str | None):
@@ -182,6 +183,8 @@ def fill_program(
 
     matched_program: set[str] = set()
     for exercise in program_exercises(filled):
+        for field in LAST_SESSION_FIELDS:
+            exercise.pop(field, None)
         name = str(exercise.get("name") or "")
         key = create_routine._norm(name)
         logs = logs_by_name.get(key) or []
@@ -275,21 +278,16 @@ def load_live_workouts(as_of: date, tz) -> dict[str, Any]:
     api_key = create_routine._get_api_key()
     collected: list[dict[str, Any]] = []
     page = 1
-    first = as_of - timedelta(days=WINDOW_DAYS - 1)
     while True:
         payload = create_routine.fetch_workouts_page(api_key, page)
         batch = payload.get("workouts") or []
         collected.extend(batch)
         page_count = int(payload.get("page_count") or page)
-        oldest_before_window = False
-        if batch:
-            last_start = batch[-1].get("start_time")
-            if last_start and local_date(str(last_start), tz) < first:
-                oldest_before_window = True
-        if page >= page_count or not batch or oldest_before_window:
+        if page >= page_count or not batch:
             break
         page += 1
-    return {"workouts": collected}
+    windowed = [row for row in collected if in_window(row, as_of, tz)]
+    return {"workouts": windowed}
 
 
 def main() -> int:

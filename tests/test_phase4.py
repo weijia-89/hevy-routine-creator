@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -52,6 +53,19 @@ def planned_sets(program: dict) -> int:
     return sum(ex["sets"] for session in program["sessions"] for ex in session["exercises"])
 
 
+def exercise_named(program: dict, name: str) -> dict:
+    return next(
+        ex
+        for session in program["sessions"]
+        for ex in session["exercises"]
+        if ex["name"] == name
+    )
+
+
+def copy_json(value: dict) -> dict:
+    return json.loads(json.dumps(value))
+
+
 class EngineCliTests(unittest.TestCase):
     def run_cli(self, payload: dict) -> dict:
         proc = subprocess.run(
@@ -91,7 +105,28 @@ class EngineCliTests(unittest.TestCase):
     def test_audit_program_returns_notes_for_fixture(self):
         program = load_json(PROGRAM_PATH)
         result = self.run_cli({"tool": "audit_program", "arguments": {"program": program}})
-        self.assertIsInstance(result["result"], list)
+        notes = result["result"]
+        texts = [row["text"] for row in notes]
+        self.assertTrue(any("Back: 3 sets per week" in text for text in texts))
+        self.assertTrue(any("Hamstrings: 0 sets per week" in text for text in texts))
+        self.assertTrue(any(row["level"] == "flag" for row in notes))
+
+    def test_generate_program_rejects_empty_input(self):
+        proc = subprocess.run(
+            ["node", str(REPO / "app" / "engine-cli.js")],
+            input=json.dumps({"tool": "generate_program", "arguments": {}}),
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=15,
+            check=False,
+        )
+        payload = json.loads(proc.stdout)
+        self.assertFalse(payload.get("ok"))
+        self.assertNotEqual(payload.get("result", {}).get("format"), "hevy-routine-program/1")
+        error = str(payload.get("error") or "").lower()
+        self.assertIn("goal", error)
+        self.assertIn("sessionsperweek", error)
 
 
 class WeeklyReviewTests(unittest.TestCase):
@@ -189,6 +224,137 @@ class WeeklyReviewTests(unittest.TestCase):
         self.assertTrue(proposed.get("progressionLog"))
         self.assertFalse(out["posted"])
         self.assertEqual(out["liability"], LIABILITY)
+
+    def test_set_count_gap_clears_leftover_fields_and_holds_load(self):
+        import weekly_review
+
+        program = copy_json(load_json(PROGRAM_PATH))
+        row = exercise_named(program, "Seated cable row")
+        row["lastReps"] = [12, 12, 12]
+        row["lastRir"] = 2
+        row["lastLoad"] = 50
+        row["appliedFrom"] = "stale"
+        out = weekly_review.review_week(
+            program=program,
+            workouts_payload=load_json(WORKOUTS_PATH),
+            as_of=AS_OF,
+            tz_name="UTC",
+        )
+        filled = exercise_named(out["filledProgram"], "Seated cable row")
+        proposed = exercise_named(out["proposedProgram"], "Seated cable row")
+        self.assertNotIn("lastReps", filled)
+        self.assertNotIn("lastRir", filled)
+        self.assertEqual(proposed["load"], 50)
+        self.assertTrue(any("Seated cable row" in gap and "set" in gap.lower() for gap in out["gaps"]))
+
+    def test_unmatched_exercise_clears_leftover_fields_and_holds_load(self):
+        import weekly_review
+
+        program = copy_json(load_json(PROGRAM_PATH))
+        program["sessions"][0]["exercises"].append(
+            {
+                "name": "Front squat",
+                "pattern": "squat",
+                "muscle": "quads",
+                "synergists": ["glutes"],
+                "compound": True,
+                "sets": 3,
+                "repMin": 8,
+                "repMax": 12,
+                "unit": "reps",
+                "rir": 2,
+                "pair": None,
+                "load": 60,
+                "loadStep": 2.5,
+                "lastReps": [12, 12, 12],
+                "lastRir": 2,
+                "lastLoad": 60,
+            }
+        )
+        out = weekly_review.review_week(
+            program=program,
+            workouts_payload=load_json(WORKOUTS_PATH),
+            as_of=AS_OF,
+            tz_name="UTC",
+        )
+        filled = exercise_named(out["filledProgram"], "Front squat")
+        proposed = exercise_named(out["proposedProgram"], "Front squat")
+        self.assertNotIn("lastReps", filled)
+        self.assertEqual(proposed["load"], 60)
+        self.assertTrue(any("Front squat" in gap for gap in out["gaps"]))
+
+    def test_missing_rpe_clears_leftover_rir_and_holds_load(self):
+        import weekly_review
+
+        program = copy_json(load_json(PROGRAM_PATH))
+        row = exercise_named(program, "Goblet squat")
+        row["lastRir"] = 2
+        row["lastReps"] = [12, 12, 12]
+        row["lastLoad"] = 24
+        out = weekly_review.review_week(
+            program=program,
+            workouts_payload=load_json(WORKOUTS_PATH),
+            as_of=AS_OF,
+            tz_name="UTC",
+        )
+        filled = exercise_named(out["filledProgram"], "Goblet squat")
+        proposed = exercise_named(out["proposedProgram"], "Goblet squat")
+        self.assertEqual(filled["lastReps"], [12, 12, 12])
+        self.assertNotIn("lastRir", filled)
+        self.assertEqual(proposed["load"], 24)
+
+    def test_live_workouts_page_oldest_first_until_pages_end(self):
+        import weekly_review
+
+        pages = {
+            1: {
+                "page": 1,
+                "page_count": 2,
+                "workouts": [
+                    {
+                        "id": "w-old",
+                        "title": "Old session",
+                        "start_time": "2026-12-10T12:00:00Z",
+                        "exercises": [],
+                    }
+                ],
+            },
+            2: {
+                "page": 2,
+                "page_count": 2,
+                "workouts": [
+                    {
+                        "id": "w-last",
+                        "title": "Session B",
+                        "start_time": "2026-12-24T12:00:00Z",
+                        "exercises": [],
+                    }
+                ],
+            },
+        }
+        seen = []
+
+        def fake_page(api_key, page=1):
+            seen.append(page)
+            return pages[page]
+
+        with mock.patch.object(weekly_review.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(weekly_review.create_routine, "fetch_workouts_page", side_effect=fake_page):
+                payload = weekly_review.load_live_workouts(
+                    weekly_review.parse_as_of(AS_OF, weekly_review._tz("UTC")),
+                    weekly_review._tz("UTC"),
+                )
+        ids = [row["id"] for row in payload["workouts"]]
+        self.assertEqual(seen, [1, 2])
+        self.assertIn("w-last", ids)
+        out = weekly_review.review_week(
+            program=load_json(PROGRAM_PATH),
+            workouts_payload=payload,
+            as_of=AS_OF,
+            tz_name="UTC",
+        )
+        self.assertEqual([row["id"] for row in out["workoutsInWindow"]], ["w-last"])
+        self.assertEqual(out["adherence"]["workoutsLogged"], 1)
 
     def test_cli_fixture_review_prints_proposal_and_skips_post(self):
         proc = subprocess.run(
@@ -394,11 +560,13 @@ class McpServerTests(unittest.TestCase):
                     "jsonrpc": "2.0",
                     "id": 4,
                     "method": "tools/call",
-                    "params": {"name": "audit_program", "arguments": {"program": program}},
+                    "params": {"name": "audit_program", "arguments": {"program": load_json(PROGRAM_PATH)}},
                 },
             )
             notes = json.loads(audited["result"]["content"][0]["text"])
-            self.assertIsInstance(notes, list)
+            texts = [row["text"] for row in notes]
+            self.assertTrue(any("Back: 3 sets per week" in text for text in texts))
+            self.assertTrue(any("Hamstrings: 0 sets per week" in text for text in texts))
         finally:
             if proc.stdin:
                 proc.stdin.close()
@@ -442,23 +610,112 @@ class McpServerTests(unittest.TestCase):
             proc.kill()
             proc.wait(timeout=5)
 
-    def test_create_routine_tool_defaults_apply_false(self):
-        proc = self.start()
+    def _create_templates(self) -> list[dict]:
+        return [
+            {"id": "t1", "title": "Floor Press (Dumbbell)"},
+            {"id": "t2", "title": "Dumbbell Row"},
+            {"id": "t3", "title": "Lateral Raise (Dumbbell)"},
+            {"id": "t4", "title": "Band Pull Apart"},
+            {"id": "t5", "title": "Triceps Extension (Dumbbell)"},
+            {"id": "t6", "title": "Wrist Roller"},
+            {"id": "t7", "title": "Chest Squeeze"},
+            {"id": "t8", "title": "Neck Isometric"},
+        ]
+
+    def test_create_routine_tool_omitted_apply_stays_dry_run(self):
+        import mcp_server
+
+        calls = []
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            calls.append(method)
+            raise AssertionError("Hevy network ran on dry-run create")
+
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(
+                mcp_server.create_routine, "fetch_all_templates", return_value=self._create_templates()
+            ):
+                with mock.patch.object(mcp_server.create_routine, "api_request", side_effect=fake_request):
+                    result = mcp_server.create_routine_tool({})
+        self.assertTrue(result["dryRun"])
+        self.assertFalse(result["posted"])
+        self.assertEqual(calls, [])
+
+    def test_create_routine_tool_false_apply_stays_dry_run(self):
+        import mcp_server
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            raise AssertionError("POST ran when apply was false")
+
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(
+                mcp_server.create_routine, "fetch_all_templates", return_value=self._create_templates()
+            ):
+                with mock.patch.object(mcp_server.create_routine, "api_request", side_effect=fake_request):
+                    result = mcp_server.create_routine_tool({"apply": False})
+        self.assertTrue(result["dryRun"])
+        self.assertFalse(result["posted"])
+
+    def test_create_routine_tool_string_false_is_refused(self):
+        import mcp_server
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            raise AssertionError("POST ran when apply was the string false")
+
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(
+                mcp_server.create_routine, "fetch_all_templates", return_value=self._create_templates()
+            ):
+                with mock.patch.object(mcp_server.create_routine, "api_request", side_effect=fake_request):
+                    with self.assertRaises(ValueError):
+                        mcp_server.create_routine_tool({"apply": "false"})
+
+    def test_create_routine_tool_true_apply_posts_once(self):
+        import mcp_server
+
+        calls = []
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            calls.append((method, path))
+            return {"routine": {"id": "r1"}}
+
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(
+                mcp_server.create_routine, "fetch_all_templates", return_value=self._create_templates()
+            ):
+                with mock.patch.object(mcp_server.create_routine, "api_request", side_effect=fake_request):
+                    result = mcp_server.create_routine_tool({"apply": True})
+        self.assertTrue(result["posted"])
+        self.assertFalse(result["dryRun"])
+        self.assertEqual(calls, [("POST", "/v1/routines")])
+
+    def test_mcp_workouts_fixture_refuses_path_outside_tests_fixtures(self):
+        import mcp_server
+
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+            handle.write(json.dumps({"workouts": []}))
+            outside = handle.name
         try:
-            self.handshake(proc)
-            listed = self.rpc(proc, {"jsonrpc": "2.0", "id": 6, "method": "tools/list", "params": {}})
-            tool = next(t for t in listed["result"]["tools"] if t["name"] == "create_routine")
-            apply_schema = tool["inputSchema"]["properties"]["apply"]
-            self.assertEqual(apply_schema.get("default"), False)
+            with self.assertRaises(ValueError):
+                mcp_server.weekly_review_tool(
+                    {
+                        "program": load_json(PROGRAM_PATH),
+                        "workoutsFixture": outside,
+                        "asOf": AS_OF,
+                    }
+                )
         finally:
-            if proc.stdin:
-                proc.stdin.close()
-            if proc.stdout:
-                proc.stdout.close()
-            if proc.stderr:
-                proc.stderr.close()
-            proc.kill()
-            proc.wait(timeout=5)
+            os.unlink(outside)
+
+    def test_mcp_generate_program_rejects_empty_arguments(self):
+        import mcp_server
+
+        with self.assertRaises(Exception):
+            mcp_server.dispatch_tool("generate_program", {})
+        listed = mcp_server.tool_list()
+        tool = next(row for row in listed if row["name"] == "generate_program")
+        required = set(tool["inputSchema"].get("required") or [])
+        self.assertEqual(required, {"goal", "sessionsPerWeek", "experience", "availability"})
 
 
 class DocsAndBoundaryTests(unittest.TestCase):
@@ -488,6 +745,7 @@ class DocsAndBoundaryTests(unittest.TestCase):
     def test_ci_runs_offline_python_unittests(self):
         text = (REPO / ".github" / "workflows" / "jekyll-gh-pages.yml").read_text(encoding="utf-8")
         self.assertIn("python3 -m unittest discover", text)
+        self.assertIn("pull_request", text)
         self.assertIn("pages: write", text)
 
 
