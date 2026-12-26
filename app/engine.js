@@ -740,6 +740,9 @@ function coerceMinutes(value) {
 }
 
 function generateProgram(settings) {
+  if (!settings || typeof settings !== 'object') {
+    throw new Error('generateProgram requires a settings object.');
+  }
   if (!RIR_DEFAULT[settings.goal]) {
     throw new Error('generateProgram goal must be one of hypertrophy, strength, endurance, health, maintain.');
   }
@@ -751,6 +754,12 @@ function generateProgram(settings) {
   }
   if (!Number.isInteger(settings.sessionsPerWeek) || settings.sessionsPerWeek < 1 || settings.sessionsPerWeek > 6) {
     throw new Error('generateProgram sessionsPerWeek must be an integer from 1 to 6.');
+  }
+  if (settings.equipment != null && !(Array.isArray(settings.equipment) && settings.equipment.every(v => typeof v === 'string' && v !== ''))) {
+    throw new Error('generateProgram equipment must be a list of names.');
+  }
+  if (settings.avoid != null && !(Array.isArray(settings.avoid) && settings.avoid.every(v => typeof v === 'string'))) {
+    throw new Error('generateProgram avoid must be a list of names.');
   }
   const requested = settings.sessionsPerWeek;
   let lib = generateLib(settings);
@@ -769,7 +778,10 @@ function generateProgram(settings) {
     : (settings.sessionLength === 'snack' ? snackSessions(settings, n, lib) : growthSessions(settings, n, lib));
   const trims = minutes == null ? []
     : sessions.flatMap(s => fitToBudget(s, minutes));
-  return assembleProgram({ ...settings, minutesPerSession: minutes }, sessions, trims);
+  const program = assembleProgram({ ...settings, minutesPerSession: minutes }, sessions, trims);
+  const error = programError(program);
+  if (error) throw new Error(error);
+  return program;
 }
 
 // One exercise per required pattern in every session, then more sets until each

@@ -171,6 +171,13 @@ class EngineCliTests(unittest.TestCase):
     def test_generate_program_rejects_unknown_experience(self):
         self.assert_cli_rejects_generate(self.generate_args(experience="expert"), "experience")
 
+    def test_generate_program_rejects_settings_import_would_refuse(self):
+        self.assert_cli_rejects_generate(self.generate_args(sessionLength="tiny"), "sessionlength")
+        self.assert_cli_rejects_generate(self.generate_args(name="N" * 81), "name")
+        self.assert_cli_rejects_generate(self.generate_args(priorityMuscle="neck"), "prioritymuscle")
+        self.assert_cli_rejects_generate(self.generate_args(equipment="barbell"), "equipment")
+        self.assert_cli_rejects_generate(self.generate_args(avoid="squat"), "avoid")
+
 
 class WeeklyReviewTests(unittest.TestCase):
     def review(self) -> dict:
@@ -864,6 +871,16 @@ class McpServerTests(unittest.TestCase):
                 "generate_program", self.health_generate_args(availability="bogus")
             )
         self.assertIn("availability", str(raised.exception).lower())
+
+    def test_mcp_generate_program_rejects_settings_import_would_refuse(self):
+        import mcp_server
+
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(equipment="barbell"))
+        self.assertIn("equipment", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(sessionLength="tiny"))
+        self.assertIn("sessionlength", str(raised.exception).lower())
 
     def test_mcp_generate_program_rejects_sessions_per_week_zero(self):
         import mcp_server

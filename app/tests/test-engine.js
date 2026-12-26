@@ -1933,6 +1933,17 @@ test('generateProgram rejects missing or out-of-range sessionsPerWeek', () => {
   assert.equal(ENGINE.programError(program), null);
 });
 
+test('generateProgram rejects settings that would emit a file import refuses', () => {
+  assert.throws(() => generateProgram(), /settings object/i);
+  assert.throws(() => generateProgram({ ...base, sessionLength: 'tiny' }), /sessionLength|snack, shorter or longer/i);
+  assert.throws(() => generateProgram({ ...base, name: 'N'.repeat(81) }), /name|80 characters/i);
+  assert.throws(() => generateProgram({ ...base, priorityMuscle: 'neck' }), /priorityMuscle|muscle name/i);
+  assert.throws(() => generateProgram({ ...base, equipment: 'barbell' }), /equipment|list of names/i);
+  assert.throws(() => generateProgram({ ...base, avoid: 'squat' }), /avoid|list of names/i);
+  const program = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
+  assert.equal(ENGINE.programError(program), null);
+});
+
 test('fromLibrary throws Unknown exercise id for an unknown id', () => {
   assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
 });
@@ -2028,6 +2039,7 @@ test('docs match the live first-user defaults and Phase 4 designer', () => {
   assert(/Phase 4/.test(adr) && /live/i.test(adr), adr);
   assert(!/Phase 3 is live/.test(adr), adr);
   assert(!/before any engine code ships/.test(roadmap), roadmap);
+  assert(/higher reduced-week floor is on/.test(roadmap) && /by default/.test(roadmap), roadmap);
   const why = whyThisProgram(generateProgram({ ...base, equipment: FULL })).join('\n');
   assert(!/RR 4\.76|\bMDT\b|walking|yoga|Pilates/i.test(why), why);
 });
@@ -2054,9 +2066,9 @@ test('CI runs create_routine self-test and a 375px overflow check', () => {
   const critical = read('tests', 'e2e', 'critical.spec.js') + read('tests', 'e2e', 'qa-hrer2-library.spec.js');
   assert(/375px[\s\S]{0,400}@critical|@critical[\s\S]{0,400}375/.test(critical) || /playwright\/cli\.js" test --config=app\/tests\/e2e\/playwright.config.js\s*$/.test(workflow), workflow);
   const designer = read('tests', 'e2e', 'designer-corrections.spec.js');
-  const titles = designer.match(/^test\(/gm) || [];
+  const titles = designer.match(/^test\('[^']+'/gm) || [];
   assert(titles.length >= 8, designer);
-  assert.equal((designer.match(/@critical/g) || []).length, titles.length, designer);
+  assert(titles.every(title => title.includes('@critical')), titles.join('\n'));
 });
 
 test('dumbbell-only and barbell-without-bench keep a chest press when Overhead press is owned', () => {
