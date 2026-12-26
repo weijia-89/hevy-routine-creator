@@ -156,8 +156,6 @@ const BRIEF_08_IDS = ['deadbug', 'plank', 'sideplank', 'birddog', 'pallof'];
 const LOWER_BACK_OPTION_IDS = ['plank', 'sideplank', 'birddog', 'pallof'];
 const SHOULDER_OPTION_IDS = ['pullapart', 'bander', 'siderot', 'proneytw', 'wallslide', 'pushupplus'];
 const SESSION_LENGTHS = { snack: null, shorter: 45, longer: 90 };
-const BRIEF_09_IDS = ['ohp', 'bench', 'incline', 'pushup', 'dbrow', 'facepull', 'pullapart', 'bander', 'siderot', 'proneytw', 'wallslide', 'pushupplus'];
-const BRIEF_10_IDS = ['dbrow', 'row', 'csrow', 'pulldown', 'facepull', 'deadlift', 'rdl', 'hipthrust', 'legcurl', 'bandrow', 'cablerow', 'pullup', 'invertedrow', 'backext', 'plank', 'birddog', 'goodmorning', 'nordic'];
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 
@@ -592,27 +590,24 @@ function whyThisProgram(program) {
   const out = [];
   if (program.availability === 'reduced') {
     const floor = program.olderFloor ? REDUCED_FLOOR_OLDER : REDUCED_FLOOR;
-    out.push(`Reduced week (brief 07): ${floor.setsPerPattern[0]}-${floor.setsPerPattern[1]} hard sets per movement pattern, loads and effort unchanged, pattern coverage kept. The engine cuts sets before sessions and sessions before load.`);
+    out.push(`Reduced week: ${floor.setsPerPattern[0]}-${floor.setsPerPattern[1]} hard sets per movement pattern. Loads and effort stay unchanged.`);
   } else if (program.goal === 'maintain') {
-    out.push(`Maintenance goal (brief 07): ${band[0]}-${band[1]} fractional sets per muscle per week keeps size and strength in younger adults for at least 32 weeks when load and effort stay high; one to two sessions per week suffice.`);
+    out.push(`Maintenance: ${band[0]}-${band[1]} fractional sets per muscle per week. Load and effort stay high.`);
   } else {
-    out.push(`Volume (brief 02): the productive band is ${band[0]}-${band[1]} fractional weekly sets per muscle (direct sets count 1, helper muscles 0.5). The floor for growth is ${FLOOR_GROWTH}; above ${SOFT_CAP} the added sets bring smaller returns.`);
+    out.push(`Volume: target ${band[0]}-${band[1]} fractional weekly sets per muscle.`);
   }
-  out.push(`Effort (brief 03): working sets default to ${dLo}-${dHi} RIR. Failure (0 RIR) is an explicit opt-in, kept occasional, and never on the same movement pattern within about ${FAILURE_SPACING_HOURS} hours.`);
-  out.push(`Frequency (brief 04): treated as scheduling only. The weekly set budget is spread across sessions (default two per muscle, at most ${SESSION_MUSCLE_CAP} hard sets per muscle per session); the spread itself carries no growth claim.`);
-  out.push('Supersets (brief 01): straight sets are the default. Superset pairs are agonist-antagonist only (push with pull, squat with hinge); matched-volume trials show equal hypertrophy with about one-third to one-half less session time (36% in the matched trial).');
-  out.push('Progression: double progression is the default scheme. Add reps up to the top of the stored range, then add load and return toward the bottom of the range. This app has no Hevy session log; enter last-session reps to apply the scheme. Empty last-session data changes nothing.');
-  out.push('Rest (brief 05): no scheduled deloads. Trials show no adaptive benefit from planned deload weeks at tested volumes; rest stays user-initiated through the recovery-week action, which halves sets and keeps loads. After 1 to 3 weeks off, resume the same routine with load backed off one step for the first session back. Brief 07 says under 3 consecutive weeks of reduced or zero training, resume with no program change; this designer follows brief 05 on that return. Fatigue or a two-session drop can ease the next session by one load step. Persistent exhaustion or illness routes to a qualified professional.');
+  out.push(`Effort: working sets default to ${dLo}-${dHi} RIR. Failure is opt-in and stays off the same pattern within about ${FAILURE_SPACING_HOURS} hours.`);
+  out.push('Frequency: scheduling only. Spread weekly sets across sessions.');
+  out.push('Supersets: straight sets are the default. Pairs are push with pull, or squat with hinge.');
+  out.push('Progression: double progression. Add reps to the top of the range, then add load.');
+  out.push('Rest: no scheduled deloads. Rest stays user-initiated.');
   const used = new Set((program.sessions || []).flatMap(s => (s.exercises || []).map(e => e.name)));
-  const usesBrief = ids => EXERCISE_LIBRARY.some(e => ids.includes(e.id) && used.has(e.name));
-  if (usesBrief(BRIEF_08_IDS)) {
-    out.push('Core and trunk movements in this program cover the core pattern.');
+  const usesIds = ids => EXERCISE_LIBRARY.some(e => ids.includes(e.id) && used.has(e.name));
+  if (usesIds(BRIEF_08_IDS) || used.has('Crunch')) {
+    out.push('Core movements in this program cover the core pattern.');
   }
-  if (usesBrief(BRIEF_09_IDS)) {
-    out.push('Shoulder movements from brief 09 in this program are optional accessories.');
-  }
-  if (usesBrief(BRIEF_10_IDS)) {
-    out.push('Back and pull movements in this program cover pull and hinge patterns.');
+  if (usesIds(SHOULDER_OPTION_IDS)) {
+    out.push('Shoulder movement options in this program are optional accessories.');
   }
   return out;
 }
@@ -676,12 +671,18 @@ function snackSessions(settings, n, lib) {
     for (const [a, b] of [['push', 'pull'], ['squat', 'hinge']]) {
       const left = pick(a);
       const right = pick(b);
-      if (!left || !right) continue;
-      used.add(left.id);
-      used.add(right.id);
-      const pair = ['A', 'B'][letter++];
-      exercises.push(makeExercise(left, settings.goal, { sets: 2, pair }));
-      exercises.push(makeExercise(right, settings.goal, { sets: 2, pair }));
+      if (left && right) {
+        used.add(left.id);
+        used.add(right.id);
+        const pair = ['A', 'B'][letter++];
+        exercises.push(makeExercise(left, settings.goal, { sets: 2, pair }));
+        exercises.push(makeExercise(right, settings.goal, { sets: 2, pair }));
+      } else if (left || right) {
+        // Keep the remaining lower-body pattern when the squat/hinge pair cannot form.
+        const only = left || right;
+        used.add(only.id);
+        exercises.push(makeExercise(only, settings.goal, { sets: 2 }));
+      }
       if (letter >= 2) break;
     }
     const core = pick('core');

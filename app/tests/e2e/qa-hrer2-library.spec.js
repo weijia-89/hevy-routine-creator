@@ -135,7 +135,7 @@ test('Add exercise lists every new library name and can add Pallof and Band pull
   await session.locator('.add-ex-form select').first().selectOption('pullapart');
   await session.getByRole('button', { name: 'Add to session' }).click();
   expect(await exerciseNames(page)).toContain('Band pull-apart');
-  await expect(page.locator('.why')).toContainText(/brief 09/);
+  await expect(page.locator('.why')).toContainText(/shoulder/i);
   await expect(page.locator('.why')).toContainText(/optional accessor/i);
 });
 

@@ -102,7 +102,7 @@ function sweep(minutesPerSession) {
 // Minimal DOM stand-in: form controls and their defaults come from index.html.
 class FakeNode {
   constructor(attrs = {}) {
-    Object.assign(this, { attrs, kids: [], on: {}, text: '', value: attrs.value || '', hidden: false });
+    Object.assign(this, { attrs, kids: [], on: {}, text: '', value: attrs.value || '', hidden: false, tag: '' });
   }
   set textContent(v) { this.text = String(v); this.kids = []; }
   get textContent() { return this.text + this.kids.map(k => k.textContent).join(' '); }
@@ -133,7 +133,7 @@ function openPage(stored, adherenceStored) {
   const document = {
     activeElement: null,
     getElementById: id => byId[id] || (byId[id] = new FakeNode()),
-    createElement: () => new FakeNode(),
+    createElement: (tag) => Object.assign(new FakeNode(), { tag }),
     createTextNode: t => Object.assign(new FakeNode(), { text: t })
   };
   const store = {};
@@ -160,7 +160,17 @@ function openPage(stored, adherenceStored) {
     adherence: () => JSON.parse(store['hevy-routine-designer:adherence'] || 'null'),
     localStorage,
     store,
-    text: (id) => byId[id].textContent
+    text: (id) => byId[id].textContent,
+    addOptionNames: () => {
+      const names = [];
+      const walk = (node) => {
+        if (!node) return;
+        if (node.tag === 'option') names.push(node.textContent);
+        for (const kid of node.kids || []) walk(kid);
+      };
+      walk(byId['program-area']);
+      return names;
+    }
   };
 }
 
@@ -266,18 +276,24 @@ test('a calf raise does not count as squat-or-hinge coverage', () => {
 });
 
 test('avoiding squat or hinge leaves the other one in every session, on every path', () => {
-  for (const [avoided, other] of [['squat', 'hinge'], ['hinge', 'squat']]) {
-    eachSetting((s, id) => {
-      const program = generateProgram({ ...s, avoid: [avoided] });
-      for (const session of program.sessions) {
-        assert.deepEqual(missingFrom(session), [], `avoid ${avoided} ${id} ${session.name}`);
-        const lower = session.exercises.filter(e => e.muscle !== 'calves').map(e => e.pattern);
-        assert(lower.includes(other) && !lower.includes(avoided), `avoid ${avoided} ${id}: ${lower}`);
-      }
-      if (s.availability === 'reduced') {
-        assert(!noteTexts(program).some(t => /^(Squat|Hinge) pattern: 0 sets/.test(t)), `avoid ${avoided} ${id}: flags the avoided pattern as missing`);
-      }
-    });
+  for (const sessionLength of [undefined, 'snack']) {
+    for (const [avoided, other] of [['squat', 'hinge'], ['hinge', 'squat']]) {
+      eachSetting((s, id) => {
+        const where = `${sessionLength || 'default'} avoid ${avoided} ${id}`;
+        const program = generateProgram({ ...s, avoid: [avoided], sessionLength });
+        for (const session of program.sessions) {
+          assert.deepEqual(missingFrom(session), [], `${where} ${session.name}`);
+          const lower = session.exercises.filter(e => e.muscle !== 'calves').map(e => e.pattern);
+          assert(lower.includes(other) && !lower.includes(avoided), `${where}: ${lower}`);
+        }
+        if (s.availability === 'reduced') {
+          assert(!noteTexts(program).some(t => /^(Squat|Hinge) pattern: 0 sets/.test(t)), `${where}: flags the avoided pattern as missing`);
+        }
+        if (sessionLength === 'snack') {
+          assert(!noteTexts(program).some(t => /has no squat or hinge/.test(t)), `${where}: ${noteTexts(program).join(' | ')}`);
+        }
+      });
+    }
   }
 });
 
@@ -526,6 +542,14 @@ test('UI: a stored program that fails the check is reported and kept, not overwr
   assert.match(page.text('import-msg'), /goal/);
   assert.equal(JSON.stringify(page.saved()), broken);
   assert.match(page.text('program-area'), /No program yet/);
+});
+
+test('UI: empty state names the session-length control', () => {
+  const page = openPage();
+  const text = page.text('program-area');
+  assert.match(text, /No program yet/);
+  assert.match(text, /session.length/i);
+  assert(!/default time budget/i.test(text), text);
 });
 
 test('UI: page defaults own all equipment, set a 45-minute shorter workout and apply it', () => {
@@ -851,12 +875,16 @@ test('why block explains the decisions this program used and has no evidence-gra
   assert(/superset/i.test(defaults), defaults);
   assert(/progression/i.test(defaults), defaults);
   assert(/rest/i.test(defaults), defaults);
+  assert(!/optional accessories/i.test(defaults), defaults);
+  assert(!/36%|matched-volume trials|Brief 07 says/i.test(defaults), defaults);
+  assert(defaults.length < 900, `default why is ${defaults.length} characters`);
   const core = whyText(withLibraryMove('plank'));
   assert(!EVIDENCE_TAGS.test(core), core);
   assert(/core/i.test(core), core);
   const shoulder = whyText(withLibraryMove('pullapart'));
   assert(!EVIDENCE_TAGS.test(shoulder), shoulder);
   assert(/shoulder/i.test(shoulder), shoulder);
+  assert(/optional accessories/i.test(shoulder), shoulder);
   const back = whyText(withLibraryMove('bandrow'));
   assert(!EVIDENCE_TAGS.test(back), back);
 });
@@ -1594,7 +1622,12 @@ test('snack sessions include a core movement and audit does not say the session 
 });
 
 test('add-exercise list omits Romanian deadlift', () => {
-  assert(/e\.id !== 'rdl'/.test(uiSrc), uiSrc);
+  const page = openPage();
+  page.generate();
+  const options = page.addOptionNames();
+  assert(options.length > 0, 'add list rendered no options');
+  assert(!options.includes('Romanian deadlift'), options.join(', '));
+  assert(options.includes('Hip thrust'), options.join(', '));
 });
 
 let pass = 0;

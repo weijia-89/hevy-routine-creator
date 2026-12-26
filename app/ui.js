@@ -280,7 +280,7 @@
         h('h2', {}, 'No program yet'),
         h('p', {}, 'Choose a goal, a session count and the options above, then select ',
           h('strong', {}, 'Generate starter program'),
-          '. With the default time budget the generator targets weekly sets inside the productive band; smaller budgets may trim work first. The notes list flags anything outside the evidence-based range after you edit.')));
+          '. The session-length control sets a snack, a 45-minute workout, or a 90-minute workout. The notes list flags anything outside the evidence-based range after you edit.')));
       renderNotes([]);
       renderAdherence();
       return;
