@@ -94,6 +94,11 @@ function sweep(minutesPerSession) {
           assert(est <= minutesPerSession, `${at}: estimate of ${est} minutes is over the budget`);
         }
       }
+      if (s.goal === 'maintain' || s.availability === 'reduced') {
+        const floorNote = noteTexts(program).some(t => /brief 07 session floor/i.test(t));
+        assert(program.sessions.length <= 2 || floorNote, `${where}: floor path built ${program.sessions.length} sessions without the brief 07 session-floor note`);
+        assert(program.sessions.length === (s.sessionsPerWeek === 1 ? 1 : 2), `${where}: floor path built ${program.sessions.length} sessions`);
+      }
       assert.deepEqual(generateProgram(settings), program, `${where}: second run differs`);
     });
   }
@@ -113,7 +118,7 @@ class FakeNode {
   querySelector() { return null; }
 }
 
-function openPage(stored, adherenceStored) {
+function openPage(stored, adherenceStored, confirmFn) {
   const html = read('index.html');
   const attrsOf = (text) => Object.fromEntries([...text.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(m => [m[1], m[2] === undefined ? true : m[2]]));
   const controls = [...html.matchAll(/<input\b([^>]*)>/g)].map(m => Object.assign(new FakeNode(attrsOf(m[1])), { checked: /\bchecked\b/.test(m[1]) }));
@@ -149,7 +154,7 @@ function openPage(stored, adherenceStored) {
     if (this.onload) this.onload();
   };
   new Function('document', 'localStorage', 'window', 'FileReader', engineSrc + '\n' + uiSrc)(
-    document, localStorage, { confirm: () => true }, FakeFileReader);
+    document, localStorage, { confirm: confirmFn || (() => true) }, FakeFileReader);
   return {
     control: (selector) => all(selector)[0],
     choose: (name, value) => all(`input[name="${name}"]`).forEach(c => { c.checked = c.attrs.value === value; }),
@@ -160,7 +165,7 @@ function openPage(stored, adherenceStored) {
     adherence: () => JSON.parse(store['hevy-routine-designer:adherence'] || 'null'),
     localStorage,
     store,
-    text: (id) => byId[id].textContent,
+    text: (id) => (byId[id] ? byId[id].textContent : ''),
     addOptionNames: () => {
       const names = [];
       const walk = (node) => {
@@ -359,7 +364,7 @@ test('a muscle with zero weekly sets is named with the reason it is empty', () =
     const avoided = noteFor(generateProgram({ ...base, goal, avoid: ['calf raise'] }), 'Calves');
     assert(avoided && /avoid list/.test(avoided.text) && /Calf raise/.test(avoided.text), `${goal}: no avoid-list reason`);
   }
-  const both = noteFor(generateProgram({ ...base, equipment: ['dumbbell'], avoid: ['RDL'] }), 'Hamstrings');
+  const both = noteFor(generateProgram({ ...base, equipment: ['dumbbell'], avoid: ['RDL', 'Nordic curl'] }), 'Hamstrings');
   assert(both && /avoid list/.test(both.text) && /equipment list/.test(both.text) && /Leg curl/.test(both.text), 'no equipment reason');
   const short = noteFor(generateProgram({ ...base, minutesPerSession: 20 }), 'Calves');
   assert(short && /20-minute budget/.test(short.text), 'no time-budget reason');
@@ -1687,6 +1692,7 @@ test('snack weekly table shows set counts without below-band, growth-floor, or n
 
 test('default 45-minute weekly table still flags muscles below the growth band', () => {
   const page = openPage();
+  page.choose('goal', 'hypertrophy');
   page.generate();
   const table = page.text('program-area');
   assert(/biceps 5\.5 below productive band 10-20/.test(table), table);
@@ -1819,6 +1825,198 @@ test('hypertrophy snack why-copy is a short pattern-coverage session, not a 10-2
   assert(!/target 10-20 fractional weekly sets/.test(why), why);
   const shorter = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
   assert(/target 10-20 fractional weekly sets/.test(whyThisProgram(shorter).join('\n')));
+});
+
+test('dumbbell hypertrophy shorter and snack keep a hamstring hinge without Romanian deadlift', () => {
+  for (const sessionLength of ['shorter', 'snack']) {
+    const program = generateProgram({ ...base, equipment: ['dumbbell'], sessionLength });
+    const generated = allNames(program);
+    const ham = muscleSets(program.sessions).hamstrings || 0;
+    assert(!generated.includes('Romanian deadlift'), generated.join());
+    assert(ham > 0, `${sessionLength} dumbbell hamstrings ${ham}: ${generated.join()}`);
+    assert(generated.some(n => /nordic curl|good morning|leg curl|deadlift|hip thrust|back extension/i.test(n)), generated.join());
+  }
+});
+
+test('snack audit still flags hamstrings at 0 when no hamstring hinge is available', () => {
+  const snack = generateProgram({ ...base, equipment: ['dumbbell'], sessionLength: 'snack', avoid: ['Nordic curl'] });
+  assert.equal(muscleSets(snack.sessions).hamstrings || 0, 0);
+  const note = audit(snack).find(n => n.level === 'flag' && n.text.startsWith('Hamstrings: 0 sets'));
+  assert(note, `snack hid hamstrings 0: ${noteTexts(snack).join(' | ')}`);
+});
+
+test('dumbbell maintain reaches the 2-set glute floor without Romanian deadlift or hip thrust', () => {
+  const program = generateProgram({ ...base, goal: 'maintain', equipment: ['dumbbell'], sessionLength: 'shorter' });
+  const generated = allNames(program);
+  const glu = muscleSets(program.sessions).glutes || 0;
+  assert(!generated.includes('Romanian deadlift'), generated.join());
+  assert(!generated.includes('Hip thrust'), generated.join());
+  assert(glu >= 2, `dumbbell maintain glutes ${glu}: ${generated.join()}`);
+});
+
+test('maintain audit flags every 0-set muscle, including default calves', () => {
+  const program = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionLength: 'shorter' });
+  assert.equal(muscleSets(program.sessions).calves || 0, 0);
+  const notes = audit(program);
+  const calf = notes.find(n => n.level === 'flag' && n.text.startsWith('Calves: 0 sets'));
+  assert(calf, `maintain calves 0 was silent: ${noteTexts(program).join(' | ')}`);
+});
+
+test('reduced-week floor toggles add 1 set so pattern totals stay near the floor', () => {
+  const program = generateProgram({
+    ...base, equipment: FULL, sessionLength: 'snack', availability: 'reduced', olderFloor: true,
+    lowerBackOptions: true, shoulderOptions: true
+  });
+  const patterns = ENGINE.weeklyPatternTotals(program);
+  assert(patterns.pull <= 6, `reduced snack toggles pull ${patterns.pull}`);
+  assert(patterns.core <= 5, `reduced snack toggles core ${patterns.core}`);
+  const extras = program.sessions.flatMap(s => s.exercises).filter(e => BACK_OPTION_NAMES.includes(e.name) || SHOULDER_OPTION_NAMES.includes(e.name));
+  assert(extras.length > 0, allNames(program).join());
+  for (const ex of extras) assert.equal(ex.sets, 1, `${ex.name} used ${ex.sets} sets on a reduced week`);
+});
+
+test('priority cap applies only to the flagged muscle', () => {
+  const program = chestProgram(12, { priorityMuscle: 'chest' });
+  program.sessions.push({ name: 'Day back', exercises: [{
+    name: 'Chest-supported row', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 10, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }, {
+    name: 'Dumbbell row', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 10, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }, {
+    name: 'Band row', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 10, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }, {
+    name: 'Pull-up', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 9, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }] });
+  const back = ENGINE.weeklyMuscleTotals(program).back;
+  assert.equal(back, 39);
+  const notes = audit(program).filter(n => /^Back: /.test(n.text));
+  assert(notes.some(n => n.level === 'flag' && /Above 30 sets|30-set data limit|soft cap of 20/.test(n.text)), notes.map(n => n.text).join(' | '));
+  const table = openPage(JSON.stringify(program)).text('program-area');
+  assert(/back 39 above the 30-set data limit/.test(table), table);
+});
+
+test('maintain and reduced weeks clamp to the brief 07 session floor and say so', () => {
+  for (const extra of [{ goal: 'maintain' }, { availability: 'reduced' }]) {
+    const program = generateProgram({ ...base, equipment: FULL, sessionsPerWeek: 6, sessionLength: 'shorter', ...extra });
+    assert.equal(program.sessions.length, 2, `${JSON.stringify(extra)} built ${program.sessions.length}`);
+    assert(noteTexts(program).some(t => /brief 07 session floor/i.test(t)), noteTexts(program).join(' | '));
+  }
+});
+
+test('generateProgram rejects an unknown goal on a direct engine call', () => {
+  assert.throws(() => generateProgram({ ...base, goal: 'power' }), /goal|hypertrophy|maintain/i);
+});
+
+test('fromLibrary throws Unknown exercise id for an unknown id', () => {
+  assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
+});
+
+test('progression names a missing load step when a load is stored', () => {
+  const before = liftProgram({ load: 60, lastReps: [10, 10, 10], lastRir: 1, lastLoad: 60 });
+  delete before.sessions[0].exercises[0].loadStep;
+  const after = ENGINE.applyProgression(before);
+  const row = after.progressionLog.find(r => r.field === 'load');
+  assert(row, JSON.stringify(after.progressionLog));
+  assert(/load step is missing/i.test(row.reason), row.reason);
+  assert(!/no load is stored/i.test(row.reason), row.reason);
+});
+
+test('generateProgram stores numeric minutes so the file re-imports', () => {
+  const program = generateProgram({ ...base, equipment: FULL, minutesPerSession: '45' });
+  assert.equal(typeof program.minutesPerSession, 'number');
+  assert.equal(program.minutesPerSession, 45);
+  assert.equal(ENGINE.programError(program), null);
+});
+
+test('programError caps sessions at 6 and names at 80', () => {
+  const good = chestProgram(12, {});
+  const tooMany = structuredClone(good);
+  tooMany.sessions = Array.from({ length: 7 }, (_, i) => ({ ...good.sessions[0], name: `Day ${i + 1}` }));
+  assert.match(String(ENGINE.programError(tooMany)), /sessions/);
+  const longName = structuredClone(good);
+  longName.name = 'N'.repeat(81);
+  assert.match(String(ENGINE.programError(longName)), /name/);
+  const longSession = structuredClone(good);
+  longSession.sessions[0].name = 'S'.repeat(81);
+  assert.match(String(ENGINE.programError(longSession)), /name/);
+  const longEx = structuredClone(good);
+  longEx.sessions[0].exercises[0].name = 'E'.repeat(81);
+  assert.match(String(ENGINE.programError(longEx)), /name/);
+});
+
+test('UI: corrupt localStorage JSON shows a message and generate asks before overwrite', () => {
+  let asked = 0;
+  const page = openPage('{not json', null, () => { asked += 1; return false; });
+  assert.match(page.text('import-msg') + page.text('generate-msg') + page.text('save-status'), /could not be opened|corrupt|JSON|saved in this browser/i);
+  page.generate();
+  assert.equal(asked, 1, 'generate overwrote corrupt storage without confirm');
+  assert.equal(page.store['hevy-routine-designer:program'], '{not json');
+});
+
+test('UI: custom-add names stop at 80 characters', () => {
+  assert(/custom-name-\$\{si\}[\s\S]{0,160}maxlength/.test(uiSrc) || /name\.slice\(0,\s*80\)/.test(uiSrc), 'custom add does not cap names at 80');
+});
+
+test('name fields wrap long labels', () => {
+  const css = read('style.css');
+  assert(/\.session-name[\s\S]{0,200}overflow-wrap:\s*anywhere/.test(css), css.match(/\.session-name[\s\S]{0,220}/));
+  assert(/\.ex-name[\s\S]{0,200}overflow-wrap:\s*anywhere/.test(css), css.match(/\.ex-name[\s\S]{0,220}/));
+});
+
+test('repeated session and exercise controls name the session or exercise', () => {
+  assert(/aria-label': `Session name, session \$\{si \+ 1\}`/.test(uiSrc) || /Session name, session /.test(uiSrc), 'session name label omits the session index');
+  assert(/aria-label': `Exercise name, \$\{ex\.name\}`/.test(uiSrc) || /Exercise name, \$\{ex\.name\}/.test(uiSrc), 'exercise name label omits the exercise name');
+  assert(/Move session up, session/.test(uiSrc) || /Move session \$\{si/.test(uiSrc), 'session move label omits the session index');
+  assert(/Move exercise up, \$\{ex\.name\}/.test(uiSrc) || /Move \$\{ex\.name\} up/.test(uiSrc), 'exercise move label omits the exercise name');
+});
+
+test('engine header and briefs 09/10 do not claim unshipped cap rules are live', () => {
+  const header = engineSrc.slice(0, 800);
+  assert(!/Every rule below is a decision rule taken verbatim/.test(header), header);
+  assert(!/No re-derivation, no policy changes/.test(header), header);
+  const brief09 = evidence('09-shoulder-strengthening-options.md');
+  const brief10 = evidence('10-back-strengthening-options.md');
+  assert(/not shipped/i.test(brief09), 'brief 09 still presents overhead caps as shipped');
+  assert(/not shipped/i.test(brief10), 'brief 10 still presents lumbar-axial caps as shipped');
+});
+
+test('docs match the live first-user defaults and Phase 4 designer', () => {
+  const pageHtml = read('index.html');
+  assert(/name="goal" value="health" checked/.test(pageHtml) || /value="maintain" checked/.test(pageHtml), pageHtml.match(/name="goal"[^>]*>/g));
+  assert(!/id="set-failure"[^>]*checked/.test(pageHtml));
+  const adr = read('..', 'docs', 'adr', '2026-12-25-engine-owns-training-decisions.md');
+  const roadmap = read('..', 'ROADMAP.md');
+  assert(/Phase 4/.test(adr) && /live/i.test(adr), adr);
+  assert(!/Phase 3 is live/.test(adr), adr);
+  assert(!/before any engine code ships/.test(roadmap), roadmap);
+  const why = whyThisProgram(generateProgram({ ...base, equipment: FULL })).join('\n');
+  assert(!/RR 4\.76|\bMDT\b|walking|yoga|Pilates/i.test(why), why);
+});
+
+test('Pages config keeps /app/ and excludes tests, Python, fixtures and evidence briefs', () => {
+  const workflow = read('..', '.github', 'workflows', 'jekyll-gh-pages.yml');
+  const configPath = path.join(here, '..', '_config.yml');
+  const hasConfig = fs.existsSync(configPath);
+  const config = hasConfig ? fs.readFileSync(configPath, 'utf8') : '';
+  const publishesApp = /source:\s*\.\/app/.test(workflow);
+  assert(publishesApp || hasConfig, 'Pages still publishes the repo root with no Jekyll exclude');
+  if (hasConfig) {
+    assert(/exclude:/.test(config), config);
+    for (const needle of ['tests', 'docs/evidence', 'create_routine.py', 'mcp_server.py']) {
+      assert(config.includes(needle), `Jekyll exclude missing ${needle}`);
+    }
+  }
+  assert(/\/app/.test(workflow) || fs.existsSync(path.join(here, 'index.html')));
+});
+
+test('CI runs create_routine self-test and a 375px overflow check', () => {
+  const workflow = read('..', '.github', 'workflows', 'jekyll-gh-pages.yml');
+  assert(/create_routine\.py self-test/.test(workflow), workflow);
+  const critical = read('tests', 'e2e', 'critical.spec.js') + read('tests', 'e2e', 'qa-hrer2-library.spec.js');
+  assert(/375px[\s\S]{0,400}@critical|@critical[\s\S]{0,400}375/.test(critical) || /playwright\/cli\.js" test --config=app\/tests\/e2e\/playwright.config.js\s*$/.test(workflow), workflow);
 });
 
 let pass = 0;

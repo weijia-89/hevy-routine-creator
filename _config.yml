@@ -1,0 +1,10 @@
+# Keep /app/ working while leaving tests, Python, fixtures, and evidence briefs unpublished.
+exclude:
+  - tests
+  - app/tests
+  - docs/evidence
+  - create_routine.py
+  - mcp_server.py
+  - weekly_review.py
+  - __pycache__
+  - localonly

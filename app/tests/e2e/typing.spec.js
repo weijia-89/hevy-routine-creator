@@ -2,7 +2,7 @@
 
 const { test, expect } = require('playwright/test');
 
-const field = (page, label) => page.locator('#program-area').getByLabel(label, { exact: true }).first();
+const field = (page, label) => page.locator('#program-area').getByLabel(label, { exact: label !== 'Exercise name' }).first();
 const chestTotal = page => page.getByRole('row', { name: /chest/i }).getByRole('cell').first();
 const saved = page => page.evaluate(() =>
   JSON.parse(localStorage.getItem('hevy-routine-designer:program')).sessions[0].exercises[0]);

@@ -132,6 +132,8 @@ Program placement defaults: accessory patterns (rows excepted, which are core pu
 
 ### Overhead-stress budget rule (implements ROADMAP Phase 1 rule 4)
 
+Not shipped: the live engine does not cap overhead-pressing volume. The numbers below stay brief guidance only.
+
 - Tag the rule itself `[speculative: coaching heuristics],` motivated by: overhead press has the highest anterior-deltoid activation of the presses compared `[T2-verified, read:body];` cumulative overhead-arm time shows a dose-response with shoulder disorders in occupational data `[T1-verified, read:body]`. Whether targeted cuff work offsets overhead load is `[unknown]`; no source here tests it. The extrapolation from occupational hours to lifting sets is `[inferred:extrapolation]` and the rule is falsifiable (below).
 - Cap overhead-dominant pressing (standing or seated overhead press, push press) at roughly 6 working sets per session and 12 per week, distributed over at least 2 sessions; horizontal or incline press supplies at least one of the weekly pressing slots. These numbers are `[speculative: coaching heuristics]`: no source in this brief gives a set count or a threshold. Caps are engine defaults, user-adjustable, and never framed as injury prevention.
 - If the user declares discomfort with overhead movements in range, the engine substitutes horizontal or incline pressing via the closest-match fallback; it records the substitution and its reason in the program log. No program edit is framed as addressing an injury.

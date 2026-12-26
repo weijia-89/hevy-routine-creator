@@ -233,6 +233,7 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .session-name:hover, .session-name:focus { border-color: var(--border-strong); }
@@ -268,6 +269,7 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   min-width: 0;
   max-width: 100%;
   width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ex-name:hover, .ex-name:focus { border-color: var(--border-strong); }

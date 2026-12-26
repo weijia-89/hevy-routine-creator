@@ -8,7 +8,7 @@ const PROGRESSION_LABELS = ['Load', 'Load step', 'Last reps', 'Last RIR', 'Last 
 
 const generate = page => page.locator('#generate-btn').click();
 const card = page => page.locator('.ex').first();
-const field = (page, label) => card(page).getByLabel(label, { exact: true });
+const field = (page, label) => card(page).getByLabel(label, { exact: label !== 'Exercise name' });
 const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
 const importText = (page, text) => page.locator('#import-file').setInputFiles(
   { name: 'program.json', mimeType: 'application/json', buffer: Buffer.from(text) });

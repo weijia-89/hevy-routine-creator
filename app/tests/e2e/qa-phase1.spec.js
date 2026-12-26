@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('default settings generate a three-session program inside the 45-minute shorter workout', async ({ page }) => {
-  await expect(page.getByRole('radio', { name: 'Muscle growth' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'General health' })).toBeChecked();
   await expect(page.locator('#set-sessions')).toHaveValue('3');
   await expect(page.locator('input[name="sessionLength"][value="shorter"]')).toBeChecked();
   await generate(page);

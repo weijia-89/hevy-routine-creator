@@ -182,19 +182,26 @@ def fill_program(
         gaps.append(f"Unmatched Hevy title: {title}")
 
     matched_program: set[str] = set()
+    used_logs: dict[str, int] = {}
     for exercise in program_exercises(filled):
         for field in LAST_SESSION_FIELDS:
             exercise.pop(field, None)
         name = str(exercise.get("name") or "")
         key = create_routine._norm(name)
         logs = logs_by_name.get(key) or []
+        used = used_logs.get(key, 0)
         if not logs:
             gaps.append(f"Unmatched program exercise: {name}")
             continue
+        if used >= len(logs):
+            gaps.append(f"No unused log left for program exercise: {name}")
+            continue
         matched_program.add(key)
         planned = int(exercise.get("sets") or 0)
-        last_log = logs[-1]
-        prev_log = logs[-2] if len(logs) > 1 else None
+        last_index = len(logs) - 1 - used
+        last_log = logs[last_index]
+        prev_log = logs[last_index - 1] if last_index > 0 else None
+        used_logs[key] = used + 1
         last_working = working_sets(last_log)
         if len(last_working) != planned:
             gaps.append(
@@ -238,6 +245,7 @@ def review_week(
 ) -> dict[str, Any]:
     tz = _tz(tz_name)
     as_of_date = parse_as_of(as_of, tz)
+    call_engine("audit_program", {"program": program})
     workouts = workouts_from_payload(workouts_payload)
     window = [row for row in workouts if in_window(row, as_of_date, tz)]
     window.sort(key=lambda row: str(row.get("start_time") or ""))

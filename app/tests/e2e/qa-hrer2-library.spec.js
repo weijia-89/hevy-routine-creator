@@ -244,7 +244,7 @@ test('hint, footer, error and primary button text meet 4.5:1 contrast', async ({
   expect(contrastRatio(parseRgb(why), [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
 });
 
-test('a 375px viewport has no horizontal overflow after generate', async ({ page }) => {
+test('a 375px viewport has no horizontal overflow after generate @critical', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await generate(page);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);

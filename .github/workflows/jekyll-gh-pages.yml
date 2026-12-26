@@ -37,6 +37,8 @@ jobs:
         run: node app/tests/test-engine.js
       - name: Run offline Python tests
         run: python3 -m unittest discover -s tests -v
+      - name: Run create_routine self-test
+        run: python3 create_routine.py self-test
       # Installed outside the workspace, because Jekyll publishes the workspace.
       - name: Install Playwright
         run: npm install --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit --no-fund playwright@1.66.1

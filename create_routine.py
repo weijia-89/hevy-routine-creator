@@ -166,7 +166,7 @@ def api_request(
                 print(f"HTTP 429 rate-limited; backing off {wait:.0f}s...", file=sys.stderr)
                 time.sleep(wait)
                 continue
-            if exc.code in (500, 502, 503, 504) and attempt < max_retries:
+            if method != "POST" and exc.code in (500, 502, 503, 504) and attempt < max_retries:
                 wait = min(20.0, 1.5 * (2**attempt))
                 print(f"HTTP {exc.code}; retrying in {wait:.1f}s...", file=sys.stderr)
                 time.sleep(wait)

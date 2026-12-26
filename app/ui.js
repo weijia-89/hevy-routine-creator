@@ -14,6 +14,7 @@
   let adherence = ENGINE.emptyAdherence();
   let ignoreInput = false;
   let adherenceSaveOk = true;
+  let storedCorrupt = false;
 
   // --- tiny DOM builder (no innerHTML with untrusted text) -----------------
   function h(tag, attrs, ...children) {
@@ -357,12 +358,12 @@
     const head = h('div', { class: 'session-head' },
       h('h3', {}, h('label', {}, 'Session name', h('input', {
         type: 'text', value: session.name, 'data-path': `s.${si}.name`,
-        'aria-label': 'Session name', class: 'session-name'
+        'aria-label': `Session name, session ${si + 1}`, class: 'session-name'
       }))),
       h('p', { class: 'session-meta muted' }, sessionMeta(session)),
       h('div', { class: 'row-actions' },
-        moveBtn('up', `s.${si}`, 'Move session up'),
-        moveBtn('down', `s.${si}`, 'Move session down'),
+        moveBtn('up', `s.${si}`, `Move session up, session ${si + 1}`),
+        moveBtn('down', `s.${si}`, `Move session down, session ${si + 1}`),
         h('button', {
           type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-session', 'data-si': si
         }, 'Remove session')));
@@ -400,10 +401,10 @@
 
     return h('div', { class: 'ex' },
       h('div', { class: 'ex-top' },
-        h('label', {}, 'Exercise name', h('input', { type: 'text', value: ex.name, 'data-path': `${p}.name`, 'aria-label': 'Exercise name', class: 'ex-name' })),
+        h('label', {}, 'Exercise name', h('input', { type: 'text', value: ex.name, 'data-path': `${p}.name`, 'aria-label': `Exercise name, ${ex.name}`, class: 'ex-name' })),
         h('div', { class: 'row-actions' },
-          moveBtn('up', p, 'Move exercise up'),
-          moveBtn('down', p, 'Move exercise down'),
+          moveBtn('up', p, `Move exercise up, ${ex.name}`),
+          moveBtn('down', p, `Move exercise down, ${ex.name}`),
           h('button', { type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-exercise', 'data-si': si, 'data-ei': ei }, 'Remove'))),
       h('div', { class: 'ex-fields' },
         field('Pattern', patternText),
@@ -453,7 +454,7 @@
         groups[pt].map(e => h('option', { value: e.id }, e.name)))),
       h('option', { value: 'custom' }, 'Custom exercise…'));
     const custom = h('div', { class: 'custom-ex', hidden: true },
-      field('Name', h('input', { type: 'text', id: `custom-name-${si}`, class: 'ex-name' })),
+      field('Name', h('input', { type: 'text', id: `custom-name-${si}`, class: 'ex-name', maxlength: 80 })),
       field('Pattern', h('select', { id: `custom-pattern-${si}` }, PATTERNS.map(pt => h('option', { value: pt }, pt)))),
       field('Muscle', h('select', { id: `custom-muscle-${si}` }, MUSCLES.map(m => h('option', { value: m }, m)))),
       field('Compound', h('input', { type: 'checkbox', id: `custom-compound-${si}` })));
@@ -470,7 +471,7 @@
       if (!v) { msg.textContent = 'Choose an exercise first.'; return; }
       let ex;
       if (v === 'custom') {
-        const name = document.getElementById(`custom-name-${si}`).value.trim();
+        const name = document.getElementById(`custom-name-${si}`).value.trim().slice(0, 80);
         if (!name) { msg.textContent = 'Give the custom exercise a name.'; return; }
         ex = {
           name,
@@ -497,8 +498,8 @@
     const totals = ENGINE.weeklyMuscleTotals(program);
     const band = ENGINE.bandFor(program);
     const isGrowth = program.goal !== 'maintain' && program.availability !== 'reduced';
-    const cap = program.priorityMuscle ? ENGINE.PRIORITY_CAP : ENGINE.HARD_CAP;
-    const softCap = program.priorityMuscle ? ENGINE.PRIORITY_CAP : ENGINE.SOFT_CAP;
+    const capFor = m => (program.priorityMuscle === m ? ENGINE.PRIORITY_CAP : ENGINE.HARD_CAP);
+    const softCapFor = m => (program.priorityMuscle === m ? ENGINE.PRIORITY_CAP : ENGINE.SOFT_CAP);
     const bandLabel = isGrowth ? `productive band ${band[0]}-${band[1]}` : `maintenance range ${band[0]}-${band[1]}`;
     const caption = isGrowth
       ? 'Weekly hard sets per muscle, fractional counting'
@@ -509,11 +510,11 @@
       let status;
       // Blank snack status only for true snack layouts; floor-path snacks keep maintain/reduced flags.
       const snackLayout = program.sessionLength === 'snack' && program.goal !== 'maintain' && program.availability !== 'reduced';
-      if (snackLayout) status = '';
+      if (snackLayout && !(m === 'hamstrings' && v === 0)) status = '';
       else if (v === 0) status = 'not trained';
       else if (v < band[0]) status = isGrowth && v < ENGINE.FLOOR_GROWTH ? 'below the growth floor of ' + ENGINE.FLOOR_GROWTH : 'below ' + bandLabel;
-      else if (v > cap) status = 'above the ' + cap + '-set data limit';
-      else if (v > softCap) status = 'above the soft cap of ' + softCap;
+      else if (v > capFor(m)) status = 'above the ' + capFor(m) + '-set data limit';
+      else if (v > softCapFor(m)) status = 'above the soft cap of ' + softCapFor(m);
       else status = (v > band[1] ? 'above ' : 'inside ') + bandLabel;
       return h('tr', {},
         h('th', { scope: 'row' }, m),
@@ -652,7 +653,8 @@
 
   document.getElementById('generate-btn').addEventListener('click', () => {
     const settings = readSettings();
-    if (program && !window.confirm('Generate a new program? The current program in the editor will be replaced. Export it first if you want to keep it.')) return;
+    if ((program || storedCorrupt) && !window.confirm('Generate a new program? The current program in the editor will be replaced. Export it first if you want to keep it.')) return;
+    storedCorrupt = false;
     const msg = document.getElementById('generate-msg');
     try {
       program = ENGINE.generateProgram(settings);
@@ -814,7 +816,10 @@
     const error = data && ENGINE.programError(data);
     if (error) document.getElementById('import-msg').textContent = `The program saved in this browser could not be opened. ${error} It stays saved until you generate or import another.`;
     else if (data) { program = data; syncSettingsForm(); }
-  } catch (e) { /* fresh start */ }
+  } catch (e) {
+    storedCorrupt = true;
+    document.getElementById('import-msg').textContent = 'The program saved in this browser could not be opened. The saved JSON is corrupt. It stays saved until you generate or import another.';
+  }
   try {
     adherence = ENGINE.parseAdherence(localStorage.getItem(ADHERENCE_KEY));
   } catch (e) { adherence = ENGINE.emptyAdherence(); }

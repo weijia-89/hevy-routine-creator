@@ -25,9 +25,8 @@ a label does not ship. Generation stays deterministic for the same inputs.
 ## How to read the tags
 
 Every load-bearing claim carries an evidence tag and, where it matters, a
-falsifier. The tags below reflect my grading at writing time. Phase 0
-re-grades each one with a full palamedes retrieval pass before any engine
-code ships.
+falsifier. The tags below reflect the grading at writing time. Phase 0
+briefs are in `docs/evidence/`. Engine code has already shipped.
 
 - `[consensus]` — position stands and repeated meta-analyses agree.
 - `[mixed]` — real evidence exists, and studies disagree on size or

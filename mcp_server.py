@@ -295,13 +295,20 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         page = int(arguments.get("page") or 1)
         return text_result(create_routine.fetch_workouts_page(api_key, page))
     if name == "create_routine":
-        return text_result(create_routine_tool(arguments))
+        result = create_routine_tool(arguments)
+        return text_result(result, bool(result.get("missing")))
     if name == "weekly_review":
         return text_result(weekly_review_tool(arguments))
     raise UnknownTool(name)
 
 
-def handle(message: dict[str, Any]) -> dict[str, Any] | None:
+def rpc_error(msg_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+
+
+def handle(message: Any) -> dict[str, Any] | None:
+    if not isinstance(message, dict):
+        return rpc_error(None, -32600, "Invalid Request")
     method = message.get("method")
     msg_id = message.get("id")
     if method == "notifications/initialized":
@@ -320,9 +327,17 @@ def handle(message: dict[str, Any]) -> dict[str, Any] | None:
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": tool_list()}}
     if method == "tools/call":
+        if msg_id is None:
+            return None
         params = message.get("params") or {}
+        if not isinstance(params, dict):
+            return rpc_error(msg_id, -32602, "Invalid params")
         name = params.get("name")
         arguments = params.get("arguments") or {}
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            return rpc_error(msg_id, -32602, "Invalid params")
         try:
             result = dispatch_tool(str(name), arguments)
             return {"jsonrpc": "2.0", "id": msg_id, "result": result}
@@ -360,7 +375,9 @@ def main() -> int:
         try:
             message = json.loads(raw)
         except json.JSONDecodeError:
-            log("Invalid JSON on stdin.")
+            reply = rpc_error(None, -32700, "Parse error")
+            sys.stdout.write(json.dumps(reply, separators=(",", ":")) + "\n")
+            sys.stdout.flush()
             continue
         reply = handle(message)
         if reply is not None:

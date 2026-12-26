@@ -29,7 +29,7 @@ test('pattern is read-only text after generate and after a library add', async (
   await session.getByText('Add exercise').click();
   await session.locator('.add-ex-form select').first().selectOption('hipthrust');
   await session.getByRole('button', { name: 'Add to session' }).click();
-  const added = page.locator('.ex').filter({ has: page.locator('input[aria-label="Exercise name"][value="Hip thrust"]') }).last();
+  const added = page.locator('.ex').filter({ has: page.locator('input.ex-name[value="Hip thrust"]') }).last();
   await expect(added.locator('select[aria-label="Movement pattern"]')).toHaveCount(0);
   await expect(added.locator('[aria-label="Movement pattern"]')).toHaveText('hinge');
 });
@@ -43,7 +43,7 @@ test('custom exercise still asks for a pattern at add time, then shows it read-o
   await session.locator('#custom-name-0').fill('Suitcase carry');
   await session.locator('#custom-pattern-0').selectOption('core');
   await session.getByRole('button', { name: 'Add to session' }).click();
-  const added = page.locator('.ex').filter({ has: page.locator('input[aria-label="Exercise name"][value="Suitcase carry"]') });
+  const added = page.locator('.ex').filter({ has: page.locator('input.ex-name[value="Suitcase carry"]') });
   await expect(added.locator('select[aria-label="Movement pattern"]')).toHaveCount(0);
   await expect(added.locator('[aria-label="Movement pattern"]')).toHaveText('core');
 });

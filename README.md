@@ -19,7 +19,7 @@ top of `create_routine.py`. Edit that list to build any routine you want.
   rest timer per set.
 - Safety rails. The script pins the API host over HTTPS. Requests follow
   the `pageSize=10` page cap. HTTP 429 gets exponential backoff. HTTP 5xx
-  gets one retry. The script checks the 150-set limit before any request.
+  retries on GET only. POST does not retry. The script checks the 150-set limit before any request.
   The script scrubs the API key from error text.
 
 ## Setup

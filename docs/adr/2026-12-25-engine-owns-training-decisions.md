@@ -16,7 +16,7 @@ The first user is an experienced lifter who is getting older. That user wants to
 | Design principle | Program logic lives in code so tests can audit it | `ROADMAP.md`, as of 2026-12-25 |
 | First user | Experienced, older, health-first, no overexertion | Operator request, 2026-12-25 |
 | Liability | The engine never assesses injuries | `ROADMAP.md` anti-goals, as of 2026-12-25 |
-| Live designer | Phase 3 is live at the GitHub Pages `/app/` URL | Deploy of `2319bb7`, 2026-12-25 |
+| Live designer | Phase 4 is merged; the designer stays at the GitHub Pages `/app/` URL | Phase 4 merge, 2026-12-25 |
 
 ## Decision
 

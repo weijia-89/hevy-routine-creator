@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -232,7 +233,13 @@ class WeeklyReviewTests(unittest.TestCase):
             for session in out["filledProgram"]["sessions"]
             for ex in session["exercises"]
         }
-        self.assertEqual(by_name["Barbell bench press"]["lastRir"], 2)
+        bench = next(
+            ex
+            for session in out["filledProgram"]["sessions"]
+            for ex in session["exercises"]
+            if ex["name"] == "Barbell bench press" and "lastRir" in ex
+        )
+        self.assertEqual(bench["lastRir"], 2)
         self.assertTrue(any("[inferred:RPE-to-RIR]" in tag for tag in out["notes"]))
         self.assertNotIn("lastRir", by_name["Push-up"])
         self.assertNotIn("lastRir", by_name["Goblet squat"])
@@ -480,7 +487,7 @@ class WeeklyReviewTests(unittest.TestCase):
                 as_of=AS_OF,
                 tz_name="UTC",
             )
-        self.assertEqual(calls, ["apply_progression"])
+        self.assertEqual(calls, ["audit_program", "apply_progression"])
         self.assertEqual(planned_sets(out["proposedProgram"]), planned_sets(load_json(PROGRAM_PATH)))
         self.assertFalse(out["posted"])
         bench = exercise_named(filled_holder["program"], "Barbell bench press")
@@ -1095,6 +1102,239 @@ class DocsAndBoundaryTests(unittest.TestCase):
         self.assertIn("pull_request", text)
         self.assertIn("if: github.event_name != 'pull_request'", text)
         self.assertIn("pages: write", text)
+        self.assertIn("create_routine.py self-test", text)
+
+
+class DesignerPassFixTests(unittest.TestCase):
+    def run_cli_raw(self, payload: dict) -> dict:
+        proc = subprocess.run(
+            ["node", str(REPO / "app" / "engine-cli.js")],
+            input=json.dumps(payload),
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=15,
+            check=False,
+        )
+        self.assertTrue(proc.stdout, proc.stderr)
+        return json.loads(proc.stdout)
+
+    def junk_program(self) -> dict:
+        program = load_json(PROGRAM_PATH)
+        program["sessions"][0]["exercises"][0]["name"] = ""
+        return program
+
+    def test_engine_cli_rejects_invalid_program_for_apply_and_audit(self):
+        junk = self.junk_program()
+        for tool in (
+            "audit_program",
+            "why_this_program",
+            "apply_progression",
+            "apply_recovery_week",
+            "apply_fatigue_ease",
+            "apply_two_session_drop",
+            "apply_missed_week",
+        ):
+            args = {"program": junk}
+            if tool == "apply_missed_week":
+                args["weeksOff"] = 2
+            payload = self.run_cli_raw({"tool": tool, "arguments": args})
+            self.assertFalse(payload.get("ok"), tool)
+            self.assertIn("name", str(payload.get("error") or "").lower())
+
+    def test_mcp_stdin_array_returns_invalid_request_and_stays_up(self):
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "mcp_server.py")],
+            input='[]\n{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n',
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=8,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        self.assertEqual(lines[0]["error"]["code"], -32600)
+        self.assertEqual(lines[1]["id"], 1)
+        self.assertIn("tools", lines[1]["result"])
+
+    def test_mcp_non_object_params_do_not_crash(self):
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "mcp_server.py")],
+            input='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":["x"]}\n{"jsonrpc":"2.0","id":3,"method":"tools/list"}\n',
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=8,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        self.assertEqual(lines[0]["id"], 2)
+        self.assertIn("error", lines[0])
+        self.assertEqual(lines[1]["id"], 3)
+
+    def test_mcp_invalid_json_returns_parse_error(self):
+        proc = subprocess.run(
+            [sys.executable, str(REPO / "mcp_server.py")],
+            input='{not json\n{"jsonrpc":"2.0","id":4,"method":"tools/list"}\n',
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=8,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        self.assertEqual(lines[0]["error"]["code"], -32700)
+        self.assertEqual(lines[1]["id"], 4)
+
+    def test_mcp_tools_call_without_id_does_not_run(self):
+        import mcp_server
+
+        reply = mcp_server.handle(
+            {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "audit_program", "arguments": {"program": load_json(PROGRAM_PATH)}}}
+        )
+        self.assertIsNone(reply)
+
+    def test_mcp_missing_template_match_sets_is_error(self):
+        import mcp_server
+
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(mcp_server.create_routine, "fetch_all_templates", return_value=[]):
+                result = mcp_server.create_routine_tool({})
+        self.assertTrue(result.get("missing"))
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(mcp_server.create_routine, "fetch_all_templates", return_value=[]):
+                reply = mcp_server.handle(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 5,
+                        "method": "tools/call",
+                        "params": {"name": "create_routine", "arguments": {}},
+                    }
+                )
+        self.assertTrue(reply["result"]["isError"])
+
+    def test_weekly_review_uses_each_bench_log_once(self):
+        program = {
+            "format": "hevy-routine-program/1",
+            "name": "Bench week",
+            "goal": "health",
+            "sessionsPerWeek": 3,
+            "experience": "experienced",
+            "availability": "normal",
+            "olderFloor": True,
+            "failureOptIn": False,
+            "priorityMuscle": "",
+            "equipment": ["barbell", "bench"],
+            "avoid": [],
+            "minutesPerSession": None,
+            "sessions": [
+                {
+                    "name": f"Session {i}",
+                    "exercises": [{
+                        "name": "Barbell bench press",
+                        "pattern": "push",
+                        "muscle": "chest",
+                        "synergists": ["triceps", "shoulders"],
+                        "compound": True,
+                        "sets": 3,
+                        "repMin": 8,
+                        "repMax": 12,
+                        "unit": "reps",
+                        "rir": 2,
+                        "pair": None,
+                        "load": 60,
+                        "loadStep": 2.5,
+                    }],
+                }
+                for i in (1, 2, 3)
+            ],
+        }
+        workouts = {
+            "workouts": [{
+                "id": "w1",
+                "title": "One bench day",
+                "start_time": "2026-12-24T12:00:00Z",
+                "exercises": [{
+                    "title": "Barbell bench press",
+                    "sets": [
+                        {"type": "normal", "reps": 12, "weight_kg": 60, "rpe": 8},
+                        {"type": "normal", "reps": 12, "weight_kg": 60, "rpe": 8},
+                        {"type": "normal", "reps": 12, "weight_kg": 60, "rpe": 8},
+                    ],
+                }],
+            }]
+        }
+        import weekly_review
+
+        result = weekly_review.review_week(program, workouts, as_of=AS_OF, tz_name="UTC")
+        filled = [session["exercises"][0] for session in result["filledProgram"]["sessions"]]
+        proposed = [session["exercises"][0] for session in result["proposedProgram"]["sessions"]]
+        self.assertEqual(filled[0].get("lastReps"), [12, 12, 12])
+        self.assertIsNone(filled[1].get("lastReps"))
+        self.assertIsNone(filled[2].get("lastReps"))
+        self.assertEqual(proposed[0].get("load"), 62.5)
+        self.assertEqual(proposed[1].get("load"), 60)
+        self.assertEqual(proposed[2].get("load"), 60)
+        self.assertTrue(any("Barbell bench press" in gap for gap in result["gaps"]))
+
+    def test_post_routines_does_not_retry_http_5xx(self):
+        import create_routine
+        import urllib.error
+
+        calls = {"n": 0}
+
+        def boom(*_args, **_kwargs):
+            calls["n"] += 1
+            raise urllib.error.HTTPError("https://api.hevyapp.com/v1/routines", 503, "no", hdrs={}, fp=io.BytesIO(b"{}"))
+
+        with mock.patch.object(create_routine.urllib.request, "urlopen", side_effect=boom):
+            with mock.patch.object(create_routine.time, "sleep"):
+                with self.assertRaises(RuntimeError):
+                    create_routine.api_request("POST", "/v1/routines", "k", body={"routine": {}})
+        self.assertEqual(calls["n"], 1)
+
+    def test_get_templates_may_retry_http_5xx(self):
+        import create_routine
+        import urllib.error
+
+        calls = {"n": 0}
+
+        class FakeResp:
+            def read(self):
+                return b'{"exercise_templates":[],"page_count":1}'
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+
+        def flaky(*_args, **_kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise urllib.error.HTTPError("https://api.hevyapp.com/v1/exercise_templates", 503, "no", hdrs={}, fp=io.BytesIO(b"{}"))
+            return FakeResp()
+
+        with mock.patch.object(create_routine.urllib.request, "urlopen", side_effect=flaky):
+            with mock.patch.object(create_routine.time, "sleep"):
+                payload = create_routine.api_request("GET", "/v1/exercise_templates?page=1&pageSize=10", "k")
+        self.assertEqual(calls["n"], 2)
+        self.assertEqual(payload.get("page_count"), 1)
+
+    def test_agent_prompt_requires_create_routine_preview_first(self):
+        text = (REPO / "docs" / "agent-prompt.md").read_text(encoding="utf-8")
+        self.assertRegex(text, r"apply omitted|apply.*false|preview", re.I)
+        self.assertIn("apply", text.lower())
+        self.assertIn("true", text.lower())
+
+    def test_weekly_review_rejects_invalid_program_before_progression(self):
+        import weekly_review
+
+        junk = self.junk_program()
+        with self.assertRaises(Exception) as raised:
+            weekly_review.review_week(junk, {"workouts": []}, as_of=AS_OF, tz_name="UTC")
+        self.assertIn("name", str(raised.exception).lower())
 
 
 if __name__ == "__main__":
