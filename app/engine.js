@@ -1264,8 +1264,31 @@ function programError(data) {
       if (!error && names.has(ex.name)) error = `${where}: duplicate exercise name "${ex.name}".`;
       if (!error) names.add(ex.name);
     }
+    if (!error) {
+      const counts = {};
+      for (const ex of session.exercises) {
+        if (ex.pair) counts[ex.pair] = (counts[ex.pair] || 0) + 1;
+      }
+      const bad = Object.keys(counts).find(id => counts[id] !== 2);
+      if (bad) error = `${where}: superset group ${bad} must have exactly two exercises.`;
+    }
   }
   return error;
+}
+
+function clearIncompletePairs(program) {
+  if (!program || !Array.isArray(program.sessions)) return program;
+  for (const session of program.sessions) {
+    if (!session || !Array.isArray(session.exercises)) continue;
+    const counts = {};
+    for (const ex of session.exercises) {
+      if (ex && ex.pair) counts[ex.pair] = (counts[ex.pair] || 0) + 1;
+    }
+    for (const ex of session.exercises) {
+      if (ex && ex.pair && counts[ex.pair] !== 2) ex.pair = null;
+    }
+  }
+  return program;
 }
 
 // ---------------------------------------------------------------------------
@@ -1401,7 +1424,7 @@ const ENGINE = {
   generateProgram, applyRecoveryWeek, applyProgression, applyFatigueEase,
   applyTwoSessionDrop, applyMissedWeek, fromLibrary,
   defaultReps, defaultRir,
-  audit, whyThisProgram, bandFor, programError,
+  audit, whyThisProgram, bandFor, programError, clearIncompletePairs,
   weeklyMuscleTotals, weeklyPatternTotals, sessionMuscleTotals,
   muscleFrequency, pairGroups, estimateSessionMinutes,
   emptyAdherence, parseAdherence, markSession, setIntention,

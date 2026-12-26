@@ -58,6 +58,41 @@ test('a rejected import changes no setting, no field and no saved data', async (
   await expect(page.locator('#set-name')).toHaveValue('From the live site');
 });
 
+test('import refuses an orphan pair letter and a three-exercise pair', async ({ page }) => {
+  await page.locator('#generate-btn').click();
+  const before = await fullState(page);
+  const generated = await page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
+
+  const orphan = structuredClone(generated);
+  orphan.sessions[0].exercises.forEach(ex => { ex.pair = null; });
+  orphan.sessions[0].exercises[0].pair = 'A';
+  await importText(page, JSON.stringify(orphan));
+  await expect(page.locator('#import-msg')).toContainText(/pair|superset|two/i);
+  expect(await fullState(page)).toEqual(before);
+  await page.locator('#import-msg').evaluate(el => { el.textContent = ''; });
+
+  const triple = structuredClone(generated);
+  triple.sessions[0].exercises.forEach(ex => { ex.pair = null; });
+  triple.sessions[0].exercises[0].pair = 'A';
+  triple.sessions[0].exercises[1].pair = 'A';
+  triple.sessions[0].exercises[2].pair = 'A';
+  await importText(page, JSON.stringify(triple));
+  await expect(page.locator('#import-msg')).toContainText(/pair|superset|two/i);
+  expect(await fullState(page)).toEqual(before);
+});
+
+test('a leftover superset letter is cleared on save and the program still reloads', async ({ page }) => {
+  await page.locator('#generate-btn').click();
+  const first = page.locator('#program-area .ex').first().getByLabel('Superset group');
+  await first.selectOption('A');
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
+  const letters = stored.sessions[0].exercises.map(ex => ex.pair).filter(Boolean);
+  expect(letters).toEqual([]);
+  await page.reload();
+  await expect(page.locator('#import-msg')).toBeEmpty();
+  await expect(page.locator('#program-area .ex').first()).toBeVisible();
+});
+
 test('files from the live version and from b2c386f import, edit and survive a reload', async ({ page }) => {
   const machine = page.getByRole('checkbox', { name: 'Gym machines and cables' });
   const flat = { equipment: ['barbell', 'dumbbell', 'bands', 'bench'], avoid: ['Dip'], minutesPerSession: 45 };

@@ -168,7 +168,9 @@
 
   function saveLocal() {
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(program));
+      const stored = structuredClone(program);
+      ENGINE.clearIncompletePairs(stored);
+      localStorage.setItem(LS_KEY, JSON.stringify(stored));
       if (!adherenceSaveOk) {
         document.getElementById('save-status').textContent = 'Local storage unavailable in this browser.';
         return;
