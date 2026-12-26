@@ -839,38 +839,31 @@ test('avoid list matches new names band row, pull-up, Pallof and Y-T-W', () => {
   assert(allNames(bw).some(n => /inverted row/i.test(n)), allNames(bw).join());
 });
 
-test('why block cites brief 08, 09 or 10 with un-upgraded tags when those movements are present', () => {
+const EVIDENCE_TAGS = /T1-verified|T2-verified|inferred:|speculative:/;
+
+test('why block explains the decisions this program used and has no evidence-grade tags', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  const defaults = whyText(program);
+  assert(!EVIDENCE_TAGS.test(defaults), defaults);
+  assert(/volume/i.test(defaults), defaults);
+  assert(/RIR/.test(defaults), defaults);
+  assert(/frequency/i.test(defaults) && /scheduling/i.test(defaults), defaults);
+  assert(/superset/i.test(defaults), defaults);
+  assert(/progression/i.test(defaults), defaults);
+  assert(/rest/i.test(defaults), defaults);
   const core = whyText(withLibraryMove('plank'));
-  assert(/brief 08/.test(core) && /T1-verified/.test(core), core);
-  assert(/not clinically more effective than other exercises/i.test(core), core);
-  const deadbug = whyText(withLibraryMove('deadbug'));
-  assert(/brief 08/.test(deadbug) && /T1-verified/.test(deadbug), deadbug);
+  assert(!EVIDENCE_TAGS.test(core), core);
+  assert(/core/i.test(core), core);
   const shoulder = whyText(withLibraryMove('pullapart'));
-  assert(/brief 09/.test(shoulder), shoulder);
-  assert(/optional accessor/i.test(shoulder), shoulder);
-  const face = whyText(withLibraryMove('facepull'));
-  assert(/brief 09/.test(face), face);
+  assert(!EVIDENCE_TAGS.test(shoulder), shoulder);
+  assert(/shoulder/i.test(shoulder), shoulder);
   const back = whyText(withLibraryMove('bandrow'));
-  assert(/brief 10/.test(back), back);
-  assert(/speculative/.test(back), back);
-  const defaults = whyText(generateProgram({ ...base, equipment: FULL }));
-  assert(/brief 10/.test(defaults), defaults);
-  assert(!/\[consensus\].*band row|band row.*\[consensus\]/i.test(defaults));
-  const defaultNames = allNames(generateProgram({ ...base, equipment: FULL }));
-  for (const name of ['Band pull-apart', 'Band external rotation', 'Side-lying dumbbell external rotation', 'Prone Y-T-W', 'Band row', 'Back extension']) {
-    if (!defaultNames.includes(name)) assert(!defaults.includes(name), `default why names absent ${name}: ${defaults}`);
-  }
-  assert(shoulder.includes('Band pull-apart'), shoulder);
-  assert(back.includes('Band row'), back);
+  assert(!EVIDENCE_TAGS.test(back), back);
 });
 
-test('why block optional notes name walking, yoga, Pilates and directional mobility without a winner or prevention promise', () => {
+test('why block drops walking, yoga, Pilates and directional mobility notes', () => {
   const text = whyText(generateProgram({ ...base, equipment: FULL }));
-  for (const word of ['walking', 'yoga', 'Pilates', 'directional mobility']) {
-    assert(text.toLowerCase().includes(word.toLowerCase()), `missing ${word}: ${text}`);
-  }
-  assert(/RR 4\.76/.test(text), text);
-  assert(!/prevents back pain|best exercise for back/i.test(text), text);
+  assert(!/walking|yoga|Pilates|directional mobility|RR 4\.76|\bMDT\b/i.test(text), text);
 });
 
 test('canonical liability line is on the Avoid hint and in the footer', () => {
@@ -1477,6 +1470,8 @@ test('docs: roadmap and ADR keep the engine as the owner of training decisions',
   assert(roadmap.includes('docs/adr/2026-12-25-engine-owns-training-decisions.md'));
   assert(roadmap.includes('experienced lifter who is getting older'));
   assert(roadmap.includes('without overexerting'));
+  assert(/snack/.test(roadmap) && /45 minutes/.test(roadmap) && /90 minutes/.test(roadmap), roadmap);
+  assert(!/kitchen-window|20-minute minimum/i.test(roadmap), roadmap);
 });
 
 test('health and maintenance programs keep failure off and stay deterministic', () => {
@@ -1534,8 +1529,10 @@ test('session length snack builds one or two supersets; shorter and longer set 4
     const groups = ENGINE.pairGroups(session);
     const pairs = Object.values(groups).filter(g => g.length === 2);
     assert(pairs.length >= 1 && pairs.length <= 2, `${session.name} has ${pairs.length} supersets`);
-    assert.equal(session.exercises.length, pairs.length * 2, names(session).join());
+    assert.equal(session.exercises.length, pairs.length * 2 + 1, names(session).join());
+    assert(session.exercises.some(e => e.pattern === 'core'), names(session).join());
   }
+  assert(!noteTexts(snack).some(t => /has no .*core/.test(t)), noteTexts(snack).join('\n'));
 
   const shorter = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
   assert.equal(shorter.sessionLength, 'shorter');
@@ -1584,6 +1581,20 @@ test('page copy keeps the liability sentence and drops long evidence dumps from 
   assert(!/Halperin 2021/.test(pageHtml));
   assert(!/brief 07 rule 3 makes the higher floor/.test(pageHtml));
   assert(!/Romanian deadlift/i.test(pageHtml) || /left out|leave .* out/i.test(pageHtml));
+});
+
+test('snack sessions include a core movement and audit does not say the session has no core', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack' });
+  for (const session of snack.sessions) {
+    assert(session.exercises.some(e => e.pattern === 'core'), `${session.name}: ${names(session).join()}`);
+    const pairs = Object.values(ENGINE.pairGroups(session)).filter(g => g.length === 2);
+    assert(pairs.length >= 1 && pairs.length <= 2, `${session.name} has ${pairs.length} supersets`);
+  }
+  assert(!noteTexts(snack).some(t => /has no .*core/.test(t)), noteTexts(snack).join('\n'));
+});
+
+test('add-exercise list omits Romanian deadlift', () => {
+  assert(/e\.id !== 'rdl'/.test(uiSrc), uiSrc);
 });
 
 let pass = 0;

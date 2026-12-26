@@ -57,6 +57,15 @@ test('default generate leaves Romanian deadlift out and still covers hinge', asy
   await expect(page.locator('body')).toContainText(LIABILITY);
 });
 
+test('add-exercise list omits Romanian deadlift', async ({ page }) => {
+  await generate(page);
+  const session = page.locator('.session').first();
+  await session.getByText('Add exercise').click();
+  const options = await session.locator('.add-ex-form select').first().locator('option').evaluateAll(els => els.map(e => e.textContent));
+  expect(options).not.toContain('Romanian deadlift');
+  expect(options).toContain('Hip thrust');
+});
+
 test('weakness toggles are off by default and add movement options when on', async ({ page }) => {
   const back = page.locator('#set-lower-back');
   const shoulder = page.locator('#set-shoulder');
@@ -107,7 +116,8 @@ test('one session-length control offers snack, 45 minutes and 90 minutes', async
     const pairCount = Object.values(pairs).filter(n => n === 2).length;
     expect(pairCount).toBeGreaterThanOrEqual(1);
     expect(pairCount).toBeLessThanOrEqual(2);
-    expect(session.exercises.length).toBe(pairCount * 2);
+    expect(session.exercises.length).toBe(pairCount * 2 + 1);
+    expect(session.exercises.some(ex => ex.pattern === 'core')).toBeTruthy();
   }
 
   await page.locator('input[name="sessionLength"][value="shorter"]').check();

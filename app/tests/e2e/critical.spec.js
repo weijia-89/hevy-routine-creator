@@ -317,10 +317,10 @@ test('generated page copy stays off banned labels and shows optional notes @crit
   const body = await page.locator('body').innerText();
   expect(body).not.toMatch(/corrective|rehab|therapeutic|fixes back pain|fixes shoulder pain/i);
   const why = page.locator('.why');
-  await expect(why).toContainText(/brief 10/);
-  await expect(why).toContainText(/walking/i);
-  await expect(why).toContainText(/yoga/i);
-  await expect(why).toContainText(/Pilates/);
+  await expect(why).toContainText(/volume/i);
+  await expect(why).toContainText(/RIR/);
+  await expect(why).not.toContainText(/T1-verified|T2-verified|inferred:|speculative:/);
+  await expect(why).not.toContainText(/walking|yoga|Pilates|directional mobility/i);
   await expect(why).not.toContainText(/prevents back pain|best exercise for back/i);
   const names = await exerciseNames(page);
   for (const banned of ['Walking', 'Yoga', 'Pilates', 'Cat-camel', 'McKenzie']) {

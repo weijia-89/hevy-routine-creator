@@ -128,8 +128,8 @@ test('Add exercise lists every new library name and can add Pallof and Band pull
   await select.selectOption('pallof');
   await session.getByRole('button', { name: 'Add to session' }).click();
   expect(await exerciseNames(page)).toContain('Pallof press');
-  await expect(page.locator('.why')).toContainText(/brief 08/);
-  await expect(page.locator('.why')).toContainText(/T1-verified/);
+  await expect(page.locator('.why')).toContainText(/core/i);
+  await expect(page.locator('.why')).not.toContainText(/T1-verified|T2-verified|inferred:|speculative:/);
 
   await session.getByText('Add exercise').click();
   await session.locator('.add-ex-form select').first().selectOption('pullapart');
@@ -197,14 +197,14 @@ test('generated copy stays off the full banned-label list and keeps why-block no
   const body = await page.locator('body').innerText();
   expect(body).not.toMatch(BANNED);
   const why = page.locator('.why');
-  await expect(why).toContainText(/brief 08/);
-  await expect(why).toContainText(/brief 09/);
-  await expect(why).toContainText(/brief 10/);
-  await expect(why).toContainText(/walking/i);
-  await expect(why).toContainText(/yoga/i);
-  await expect(why).toContainText(/Pilates/);
-  await expect(why).toContainText(/directional mobility/i);
-  await expect(why).toContainText(/RR 4\.76/);
+  await expect(why).toContainText(/volume/i);
+  await expect(why).toContainText(/RIR/);
+  await expect(why).toContainText(/frequency/i);
+  await expect(why).toContainText(/superset/i);
+  await expect(why).toContainText(/progression/i);
+  await expect(why).toContainText(/rest/i);
+  await expect(why).not.toContainText(/T1-verified|T2-verified|inferred:|speculative:/);
+  await expect(why).not.toContainText(/walking|yoga|Pilates|directional mobility|RR 4\.76/i);
   await expect(why).not.toContainText(/prevents back pain|best exercise for back/i);
   await expect(page.getByRole('group', { name: 'Avoid' })).toContainText(LIABILITY);
   await expect(page.locator('.site-footer')).toContainText(LIABILITY);

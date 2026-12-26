@@ -139,9 +139,9 @@ adherence, not on set schemes.
    framing is out; autonomy-supportive copy is in. Self-determination
    theory research links autonomous motivation to sustained adherence.
    `[consensus in behavioral literature]`
-4. Schedule-fit presets: kitchen-window sessions, 20-minute minimum
-   sessions, travel modes. A plan that fits the real week beats an optimal
-   plan that gets skipped. `[speculative: product bet]`
+4. Schedule-fit presets: one session-length control (snack, 45 minutes,
+   90 minutes) and travel modes. A plan that fits the real week beats an
+   optimal plan that gets skipped. `[speculative: product bet]`
 5. Adherence analytics: which program features predict session completion
    for this user, fed back into generation. `[emerging]`
 

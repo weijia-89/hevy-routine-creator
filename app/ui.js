@@ -530,8 +530,8 @@
   }
 
   function renderWhy() {
-    return h('section', { class: 'why', 'aria-label': 'How this program follows the evidence' },
-      h('h2', {}, 'How this program follows the evidence'),
+    return h('section', { class: 'why', 'aria-label': 'Why this program' },
+      h('h2', {}, 'Why this program'),
       h('ul', {}, ENGINE.whyThisProgram(program).map(t => h('li', {}, t))));
   }
 
