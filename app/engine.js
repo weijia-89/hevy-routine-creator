@@ -1,9 +1,9 @@
 'use strict';
 
 /*
-Program-designer engine. Every rule below is a decision rule taken verbatim
-from a Phase 0 evidence brief in docs/evidence/ (re-verified at commit
-fd85845). No re-derivation, no policy changes.
+Program-designer engine. Shipped rules come from docs/evidence briefs 01-05
+and 07-10. Brief 09 overhead-press caps and brief 10 lumbar-axial caps are
+not shipped. Later designer passes changed some earlier brief wording.
 
 Rule sources:
   brief 01  docs/evidence/01-supersets-vs-straight-sets.md
@@ -29,7 +29,10 @@ Program file format: hevy-routine-program/1
   "priorityMuscle": "" | muscle name,
   "equipment": ["barbell", ...],     // inventory the generator may draw on
   "avoid": ["Barbell row", ...],     // movement names, ids or patterns excluded from generation
-  "minutesPerSession": 65,           // per-session limit on the rough estimate; null means no limit
+  "minutesPerSession": 45,           // per-session limit on the rough estimate; null means no limit
+  "sessionLength": "snack" | "shorter" | "longer",
+  "lowerBackOptions": true | false,  // include brief 08 movement options; off by default
+  "shoulderOptions": true | false,   // include brief 09 movement options; off by default
   "trims": [{ "session": "Session 1", "name": "Crunch", "from": 3, "to": 1 }],  // what the limit cut; to 0 = removed
   "scheme": "double-progression",    // optional; default scheme when present
   "progressionLog": [{ "exercise": "Barbell bench press", "field": "load", "from": 60, "to": 62.5, "reason": "...", "brief": "roadmap" }],
@@ -125,7 +128,7 @@ const EXERCISE_LIBRARY = [
   { id: 'legext', name: 'Leg extension', pattern: 'squat', muscle: 'quads', synergists: [], compound: false, equipment: [['machine']] },
   { id: 'calf', name: 'Calf raise', pattern: 'squat', muscle: 'calves', synergists: [], compound: false, equipment: [['bodyweight']] },
   { id: 'deadlift', name: 'Deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['back', 'glutes'], compound: true, equipment: [['barbell']] },
-  { id: 'rdl', name: 'Romanian deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['glutes', 'back'], compound: true, equipment: [['barbell'], ['dumbbell'], ['bands']] },
+  { id: 'rdl', name: 'Romanian deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['glutes', 'back'], compound: true, generate: false, equipment: [['barbell'], ['dumbbell'], ['bands']] },
   { id: 'hipthrust', name: 'Hip thrust', pattern: 'hinge', muscle: 'glutes', synergists: ['hamstrings'], compound: true, equipment: [['barbell', 'bench']] },
   { id: 'legcurl', name: 'Leg curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false, equipment: [['machine'], ['bands']] },
   { id: 'crunch', name: 'Crunch', pattern: 'core', muscle: 'core', synergists: [], compound: false, equipment: [['bodyweight']] },
@@ -149,9 +152,10 @@ const EXERCISE_LIBRARY = [
   { id: 'nordic', name: 'Nordic curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false, generate: false, equipment: [['bodyweight']] }
 ];
 
-const BRIEF_08_IDS = ['deadbug', 'plank', 'sideplank', 'birddog', 'pallof', 'rdl'];
-const BRIEF_09_IDS = ['ohp', 'bench', 'incline', 'pushup', 'dbrow', 'facepull', 'pullapart', 'bander', 'siderot', 'proneytw', 'wallslide', 'pushupplus'];
-const BRIEF_10_IDS = ['dbrow', 'row', 'csrow', 'pulldown', 'facepull', 'deadlift', 'rdl', 'hipthrust', 'legcurl', 'bandrow', 'cablerow', 'pullup', 'invertedrow', 'backext', 'plank', 'birddog', 'goodmorning', 'nordic'];
+const BRIEF_08_IDS = ['deadbug', 'plank', 'sideplank', 'birddog', 'pallof'];
+const LOWER_BACK_OPTION_IDS = ['plank', 'sideplank', 'birddog', 'pallof'];
+const SHOULDER_OPTION_IDS = ['pullapart', 'bander', 'siderot', 'proneytw', 'wallslide', 'pushupplus'];
+const SESSION_LENGTHS = { snack: null, shorter: 45, longer: 90 };
 
 function clamp(n, lo, hi) { return Math.min(hi, Math.max(lo, n)); }
 
@@ -229,6 +233,7 @@ function makeExercise(entry, goal, overrides) {
 
 function fromLibrary(id, goal, overrides) {
   const entry = EXERCISE_LIBRARY.find(e => e.id === id);
+  if (!entry) throw new Error('Unknown exercise id');
   return makeExercise(entry, goal, overrides);
 }
 
@@ -386,8 +391,8 @@ function audit(program) {
   const maintain = program.goal === 'maintain';
   const totals = weeklyMuscleTotals(program);
   const band = bandFor(program);
-  const cap = program.priorityMuscle ? PRIORITY_CAP : HARD_CAP;
-  const softCap = program.priorityMuscle ? PRIORITY_CAP : SOFT_CAP;
+  const capFor = m => (program.priorityMuscle === m ? PRIORITY_CAP : HARD_CAP);
+  const softCapFor = m => (program.priorityMuscle === m ? PRIORITY_CAP : SOFT_CAP);
 
   // -- Avoid list scope ----------------------------------------------------
   for (const entry of program.avoid || []) {
@@ -402,13 +407,22 @@ function audit(program) {
   }
 
   // -- Weekly volume per muscle (brief 02) --------------------------------
-  if (!reduced) {
+  const snack = program.sessionLength === 'snack';
+  const onFloor = maintain || reduced;
+  // Snack-volume copy is for true snack layouts; floor-path snacks still audit maintain and reduced.
+  if (snack && !onFloor) {
+    notes.push({ level: 'info', text: 'Snack volume is intentionally low.' });
+    // Snack copy stays, but a 0-set hamstring week is still a coverage gap.
+    if ((totals.hamstrings || 0) === 0) {
+      notes.push({ level: 'flag', text: `Hamstrings: 0 sets per week. Reason: ${whyUntrained(program, 'hamstrings')}.` });
+    }
+  } else if (!reduced) {
     for (const m of MUSCLES) {
       const v = totals[m];
       const label = m.charAt(0).toUpperCase() + m.slice(1);
       const bandText = `${band[0]}-${band[1]}`;
       if (v === 0) {
-        if (!maintain) notes.push({ level: 'flag', text: `${label}: 0 sets per week. Reason: ${whyUntrained(program, m)}.` });
+        notes.push({ level: 'flag', text: `${label}: 0 sets per week. Reason: ${whyUntrained(program, m)}.` });
         continue;
       }
       if (maintain) {
@@ -426,14 +440,18 @@ function audit(program) {
         notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is below the evidence-based floor of ${FLOOR_GROWTH} fractional sets for growth. The productive band is ${bandText}.${budgetClause}` });
       } else if (v < band[0]) {
         notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is below the productive band of ${bandText}.${budgetClause}` });
-      } else if (v > cap) {
-        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week. Above ${fmtSets(cap)} sets the reviewed data have no supporting zone.` });
-      } else if (v > softCap) {
-        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is above the soft cap of ${softCap}; added sets bring smaller returns from here.` });
+      } else if (v > capFor(m)) {
+        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week. Above ${fmtSets(capFor(m))} sets the reviewed data have no supporting zone.` });
+      } else if (v > softCapFor(m)) {
+        notes.push({ level: 'flag', text: `${label}: ${fmtSets(v)} sets per week is above the soft cap of ${softCapFor(m)}; added sets bring smaller returns from here.` });
       } else if (v > band[1]) {
         notes.push({ level: 'info', text: `${label}: ${fmtSets(v)} sets per week is above the starting band of ${bandText}. The reviewed data show no cut-off here; each added set brings a slightly smaller gain (brief 02).` });
       }
     }
+  }
+
+  if (onFloor) {
+    notes.push({ level: 'info', text: 'This week uses the brief 07 session floor of 1-2 sessions.' });
   }
 
   // -- Reduced week floor (brief 07 rule 2/3) ------------------------------
@@ -548,7 +566,8 @@ function audit(program) {
     }
     if (hasValidPair) supersetSessions += 1;
   });
-  if (supersetSessions > SUPERSET_SESSION_CAP) {
+  // Snack is defined as supersets, so the 2-session cap note does not apply.
+  if (supersetSessions > SUPERSET_SESSION_CAP && program.sessionLength !== 'snack') {
     notes.push({ level: 'info', text: `${supersetSessions} sessions use supersets. Supersets raise perceived exertion, so this engine keeps at most ${SUPERSET_SESSION_CAP} superset-heavy sessions per week.` });
   }
 
@@ -586,44 +605,27 @@ function whyThisProgram(program) {
   const out = [];
   if (program.availability === 'reduced') {
     const floor = program.olderFloor ? REDUCED_FLOOR_OLDER : REDUCED_FLOOR;
-    out.push(`Reduced week (brief 07): ${floor.setsPerPattern[0]}-${floor.setsPerPattern[1]} hard sets per movement pattern, loads and effort unchanged, pattern coverage kept. The engine cuts sets before sessions and sessions before load.`);
+    out.push(`Reduced week: ${floor.setsPerPattern[0]}-${floor.setsPerPattern[1]} hard sets per movement pattern. Loads and effort stay unchanged.`);
   } else if (program.goal === 'maintain') {
-    out.push(`Maintenance goal (brief 07): ${band[0]}-${band[1]} fractional sets per muscle per week keeps size and strength in younger adults for at least 32 weeks when load and effort stay high; one to two sessions per week suffice.`);
+    out.push(`Maintenance: ${band[0]}-${band[1]} fractional sets per muscle per week. Load and effort stay high.`);
+  } else if (program.sessionLength === 'snack') {
+    out.push('Snack: a short pattern-coverage session.');
   } else {
-    out.push(`Volume (brief 02): the productive band is ${band[0]}-${band[1]} fractional weekly sets per muscle (direct sets count 1, helper muscles 0.5). The floor for growth is ${FLOOR_GROWTH}; above ${SOFT_CAP} the added sets bring smaller returns.`);
+    out.push(`Volume: target ${band[0]}-${band[1]} fractional weekly sets per muscle.`);
   }
-  out.push(`Effort (brief 03): working sets default to ${dLo}-${dHi} RIR. Failure (0 RIR) is an explicit opt-in, kept occasional, and never on the same movement pattern within about ${FAILURE_SPACING_HOURS} hours.`);
-  out.push(`Frequency (brief 04): treated as scheduling only. The weekly set budget is spread across sessions (default two per muscle, at most ${SESSION_MUSCLE_CAP} hard sets per muscle per session); the spread itself carries no growth claim.`);
-  out.push('Supersets (brief 01): straight sets are the default. Superset pairs are agonist-antagonist only (push with pull, squat with hinge); matched-volume trials show equal hypertrophy with about one-third to one-half less session time (36% in the matched trial).');
-  out.push('Progression: double progression is the default scheme. Add reps up to the top of the stored range, then add load and return toward the bottom of the range. This app has no Hevy session log; enter last-session reps to apply the scheme. Empty last-session data changes nothing.');
-  out.push('Rest (brief 05): no scheduled deloads. Trials show no adaptive benefit from planned deload weeks at tested volumes; rest stays user-initiated through the recovery-week action, which halves sets and keeps loads. After 1 to 3 weeks off, resume the same routine with load backed off one step for the first session back. Brief 07 says under 3 consecutive weeks of reduced or zero training, resume with no program change; this designer follows brief 05 on that return. Fatigue or a two-session drop can ease the next session by one load step. Persistent exhaustion or illness routes to a qualified professional.');
+  out.push(`Effort: working sets default to ${dLo}-${dHi} RIR. Failure is opt-in and stays off the same pattern within about ${FAILURE_SPACING_HOURS} hours.`);
+  out.push('Frequency: scheduling only. Spread weekly sets across sessions.');
+  out.push('Supersets: straight sets are the default. Pairs are push with pull, or squat with hinge.');
+  out.push('Progression: double progression. Add reps to the top of the range, then add load.');
+  out.push('Rest: no scheduled deloads. Rest stays user-initiated.');
   const used = new Set((program.sessions || []).flatMap(s => (s.exercises || []).map(e => e.name)));
-  const usesBrief = ids => EXERCISE_LIBRARY.some(e => ids.includes(e.id) && used.has(e.name));
-  if (usesBrief(BRIEF_08_IDS)) {
-    out.push('Core and trunk options (brief 08): offered for pattern coverage plus user preference, never as the correct back program. Motor-control exercise is not clinically more effective than other exercises (Saragiotto 2016) [T1-verified, read:abstract+partial body]. Named library movements are examples [inferred:not taken from the cited reviews].');
+  const usesIds = ids => EXERCISE_LIBRARY.some(e => ids.includes(e.id) && used.has(e.name));
+  if (usesIds(BRIEF_08_IDS) || used.has('Crunch')) {
+    out.push('Core movements in this program cover the core pattern.');
   }
-  if (usesBrief(BRIEF_09_IDS)) {
-    const bits = ['Shoulder movements from brief 09 are in this program.'];
-    if (used.has('Band pull-apart') || used.has('Face pull') || used.has('Band external rotation') || used.has('Side-lying dumbbell external rotation') || used.has('Prone Y-T-W') || used.has('Wall slide') || used.has('Push-up plus')) {
-      bits.push('Those shoulder movements are optional accessories.');
-    }
-    if (used.has('Band pull-apart')) bits.push('Band pull-apart activation is EMG-backed [T2-verified EMG, read:body]; outcome evidence is [unknown].');
-    if (used.has('Face pull')) bits.push('Face pull outcome evidence is [unknown].');
-    if (used.has('Band external rotation') || used.has('Side-lying dumbbell external rotation')) {
-      bits.push('External-rotation programs raise ER strength in healthy adults [T2-verified, read:body]; no clear gain over usual sport training [T1-verified, read:body]; benefit over general strength training [unknown].');
-    }
-    if (used.has('Prone Y-T-W')) bits.push('Prone Y-T-W activation [T2-verified EMG, read:abstract]; carry-over [inferred:extrapolation]; added-benefit [contested].');
-    if (used.has('Wall slide')) bits.push('Wall slide carry-over [inferred:extrapolation]; added-benefit [contested].');
-    if (used.has('Push-up plus')) bits.push('Push-up plus is among high-activation subscapularis exercises [T1-verified, read:abstract]; outcome evidence [emerging].');
-    out.push(bits.join(' '));
+  if (usesIds(SHOULDER_OPTION_IDS)) {
+    out.push('Shoulder movement options in this program are optional accessories.');
   }
-  if (usesBrief(BRIEF_10_IDS)) {
-    let line = 'Back compounds (brief 10): pulling choice rests on mechanism plus EMG [emerging: mechanism + EMG only] [E12, E13]. The load-bearing claim is [mixed].';
-    if (used.has('Band row')) line += ' Band row [speculative: mechanism extrapolation].';
-    if (used.has('Back extension')) line += ' Back extension [speculative: the cited lumbar-extension growth trials used a machine; substitute variant] [E17, E18] [mixed, weak for free-weight variants].';
-    out.push(line);
-  }
-  out.push('Optional extras outside the resistance library: walking, yoga, Pilates, and directional mobility are user-chosen. Walking plus education lengthened time to recurrence in one trial [T2-verified, read:body]; offering walking without education is [inferred:from a combined intervention] and cannot support a prevention promise from walking alone. Yoga vs other exercise is uncertain [T1-verified, read:body]; more reports of increased back pain vs no exercise at 6-12 months (RR 4.76); similar risk vs other exercise. Pilates evidence is split [T1-verified, read:body]. Some people prefer movements in one direction; choose what feels available today [inferred:from contested MDT evidence; engine performs no classification].');
   return out;
 }
 
@@ -656,13 +658,17 @@ function requirePatternCoverage(lib) {
 }
 
 function pushupOnlyIfNeeded(lib) {
-  const loadedPush = lib.some(e => e.pattern === 'push' && e.compound && e.id !== 'pushup');
-  return loadedPush ? lib.filter(e => e.id !== 'pushup') : lib;
+  // A shoulder press is a loaded push, but it does not train chest.
+  const loadedChestPress = lib.some(e => e.muscle === 'chest' && e.compound && e.id !== 'pushup');
+  return loadedChestPress ? lib.filter(e => e.id !== 'pushup') : lib;
 }
 
 function generateLib(settings) {
-  const owned = EXERCISE_LIBRARY.filter(e => isOwned(settings, e) && !isAvoided(settings, e));
-  const lib = owned.filter(e => e.generate !== false);
+  const owned = EXERCISE_LIBRARY.filter(e => e.id !== 'rdl' && isOwned(settings, e) && !isAvoided(settings, e));
+  const extras = [];
+  if (settings.lowerBackOptions) extras.push(...LOWER_BACK_OPTION_IDS);
+  if (settings.shoulderOptions) extras.push(...SHOULDER_OPTION_IDS);
+  const lib = owned.filter(e => e.generate !== false || extras.includes(e.id));
   // Nordic stays manual unless bodyweight-only generation has no other hamstring primary.
   const bodyweightOnly = Array.isArray(settings.equipment) && settings.equipment.length === 0;
   if (bodyweightOnly && !lib.some(e => e.muscle === 'hamstrings')) {
@@ -672,15 +678,110 @@ function generateLib(settings) {
   return pushupOnlyIfNeeded(lib);
 }
 
+function snackSessions(settings, n, lib) {
+  const sessions = [];
+  for (let i = 0; i < n; i++) {
+    const exercises = [];
+    const used = new Set();
+    const pick = pattern => {
+      const available = e => patternOf(e) === pattern && !used.has(e.id);
+      // Prefer a hamstring hinge when the library has one (bodyweight Nordic).
+      if (pattern === 'hinge') {
+        const ham = lib.find(e => available(e) && e.muscle === 'hamstrings');
+        if (ham) return ham;
+      }
+      return lib.find(e => available(e) && e.compound) || lib.find(available);
+    };
+    let letter = 0;
+    for (const [a, b] of [['push', 'pull'], ['squat', 'hinge']]) {
+      const left = pick(a);
+      const right = pick(b);
+      if (left && right) {
+        used.add(left.id);
+        used.add(right.id);
+        // Strength keeps heavy compounds on straight sets (brief 01).
+        const pair = settings.goal === 'strength' ? null : ['A', 'B'][letter++];
+        exercises.push(makeExercise(left, settings.goal, { sets: 2, pair }));
+        exercises.push(makeExercise(right, settings.goal, { sets: 2, pair }));
+      } else if (left || right) {
+        // Keep the remaining lower-body pattern when the squat/hinge pair cannot form.
+        const only = left || right;
+        used.add(only.id);
+        exercises.push(makeExercise(only, settings.goal, { sets: 2 }));
+      }
+      if (letter >= 2) break;
+    }
+    const core = pick('core');
+    if (core) exercises.push(makeExercise(core, settings.goal, { sets: 2 }));
+    const addOption = ids => {
+      const entry = lib.find(e => ids.includes(e.id) && !used.has(e.id));
+      if (!entry) return;
+      used.add(entry.id);
+      exercises.push(makeExercise(entry, settings.goal, { sets: 2 }));
+    };
+    // Enabled toggles add one library option from that set.
+    if (settings.lowerBackOptions) addOption(LOWER_BACK_OPTION_IDS);
+    if (settings.shoulderOptions) addOption(SHOULDER_OPTION_IDS);
+    sessions.push({ name: `Session ${i + 1}`, exercises });
+  }
+  return sessions;
+}
+
+function resolvedMinutes(settings) {
+  if (settings.sessionLength && Object.prototype.hasOwnProperty.call(SESSION_LENGTHS, settings.sessionLength)) {
+    return SESSION_LENGTHS[settings.sessionLength];
+  }
+  return settings.minutesPerSession ?? null;
+}
+
+function coerceMinutes(value) {
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+  return value;
+}
+
 function generateProgram(settings) {
-  const n = clamp(settings.sessionsPerWeek, 1, 6);
-  const lib = generateLib(settings);
-  requirePatternCoverage(lib);
+  if (!settings || typeof settings !== 'object') {
+    throw new Error('generateProgram requires a settings object.');
+  }
+  if (!RIR_DEFAULT[settings.goal]) {
+    throw new Error('generateProgram goal must be one of hypertrophy, strength, endurance, health, maintain.');
+  }
+  if (!BAND_GROWTH[settings.experience]) {
+    throw new Error('generateProgram experience must be novice or experienced.');
+  }
+  if (settings.availability !== 'normal' && settings.availability !== 'reduced') {
+    throw new Error('generateProgram availability must be normal or reduced.');
+  }
+  if (!Number.isInteger(settings.sessionsPerWeek) || settings.sessionsPerWeek < 1 || settings.sessionsPerWeek > 6) {
+    throw new Error('generateProgram sessionsPerWeek must be an integer from 1 to 6.');
+  }
+  if (settings.equipment != null && !(Array.isArray(settings.equipment) && settings.equipment.every(v => typeof v === 'string' && v !== ''))) {
+    throw new Error('generateProgram equipment must be a list of names.');
+  }
+  if (settings.avoid != null && !(Array.isArray(settings.avoid) && settings.avoid.every(v => typeof v === 'string'))) {
+    throw new Error('generateProgram avoid must be a list of names.');
+  }
+  const requested = settings.sessionsPerWeek;
+  let lib = generateLib(settings);
   const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
-  const sessions = onFloor ? floorSessions(settings, n, lib) : growthSessions(settings, n, lib);
-  const trims = settings.minutesPerSession == null ? []
-    : sessions.flatMap(s => fitToBudget(s, settings.minutesPerSession));
-  return assembleProgram(settings, sessions, trims);
+  const n = onFloor ? clamp(requested, 1, 2) : requested;
+  // Owned hamstring hinge when the auto library has none; Nordic, not RDL.
+  if (!lib.some(e => e.muscle === 'hamstrings')) {
+    const nordic = EXERCISE_LIBRARY.find(e => e.id === 'nordic');
+    if (nordic && isOwned(settings, nordic) && !isAvoided(settings, nordic)) lib = lib.concat([nordic]);
+  }
+  requirePatternCoverage(lib);
+  const minutes = coerceMinutes(resolvedMinutes({ ...settings, minutesPerSession: coerceMinutes(settings.minutesPerSession) }));
+  // Maintain and reduced weeks keep the floor path even when the session is a snack.
+  const sessions = onFloor
+    ? floorSessions(settings, n, lib)
+    : (settings.sessionLength === 'snack' ? snackSessions(settings, n, lib) : growthSessions(settings, n, lib));
+  const trims = minutes == null ? []
+    : sessions.flatMap(s => fitToBudget(s, minutes));
+  const program = assembleProgram({ ...settings, minutesPerSession: minutes }, sessions, trims);
+  const error = programError(program);
+  if (error) throw new Error(error);
+  return program;
 }
 
 // One exercise per required pattern in every session, then more sets until each
@@ -789,11 +890,11 @@ function floorSessions(settings, n, lib) {
   const a = Math.ceil(sp / 2);
   const b = Math.floor(sp / 2);
   const layout = n === 1
-    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['rdl', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
-    : [[['bench', a], ['row', a], ['squat', a], ['rdl', b], ['crunch', a], ['latraise', 1]],
-      [['incline', b], ['pulldown', b], ['squat', b], ['rdl', a], ['deadbug', b], ['curl', 1], ['pushdown', 1]]];
+    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['deadlift', sp], ['hipthrust', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
+    : [[['bench', a], ['row', a], ['squat', a], ['deadlift', b], ['crunch', a], ['latraise', 1]],
+      [['incline', b], ['pulldown', b], ['squat', b], ['legcurl', a], ['hipthrust', a], ['deadbug', b], ['curl', 1], ['pushdown', 1]]];
 
-  return layout.map((slots, i) => {
+  const sessions = layout.map((slots, i) => {
     const exercises = [];
     for (const [id, sets] of slots) {
       const wanted = EXERCISE_LIBRARY.find(e => e.id === id);
@@ -808,8 +909,31 @@ function floorSessions(settings, n, lib) {
       if (entry) exercises.push(makeExercise(entry, settings.goal, { sets }));
       else inSession(pool[0]).sets += sets;
     }
+    const used = new Set(exercises.map(e => e.name));
+    const addOption = ids => {
+      const entry = lib.find(e => ids.includes(e.id) && !used.has(e.name));
+      if (!entry) return;
+      used.add(entry.name);
+      // Reduced weeks keep toggle extras at 1 set so pattern totals stay near the floor.
+      const sets = settings.availability === 'reduced' ? 1 : 2;
+      exercises.push(makeExercise(entry, settings.goal, { sets }));
+    };
+    // Enabled toggles add one library option from that set.
+    if (settings.lowerBackOptions) addOption(LOWER_BACK_OPTION_IDS);
+    if (settings.shoulderOptions) addOption(SHOULDER_OPTION_IDS);
     return { name: `Session ${i + 1}`, exercises };
   });
+  const gluteSets = sessions => sessions.flatMap(s => s.exercises).reduce((sum, ex) => {
+    if (ex.muscle === 'glutes') return sum + ex.sets;
+    if ((ex.synergists || []).includes('glutes')) return sum + ex.sets * 0.5;
+    return sum;
+  }, 0);
+  // Hip thrust needs barbell and bench; bump an owned glute helper when the floor is short.
+  if (gluteSets(sessions) < 2) {
+    const helper = sessions.flatMap(s => s.exercises).find(ex => ex.muscle === 'glutes' || (ex.synergists || []).includes('glutes'));
+    if (helper && helper.sets < 10) helper.sets += 1;
+  }
+  return sessions;
 }
 
 function cloneProgram(program) { return JSON.parse(JSON.stringify(program)); }
@@ -938,7 +1062,9 @@ function applyProgression(program) {
             'roadmap');
         } else {
           logRow(copy, ex.name, 'load', ex.load ?? null, ex.load ?? null,
-            'Every working set reached the top of the range, but no load is stored. The engine does not invent a load number.',
+            hasNumber(ex.load)
+              ? 'Every working set reached the top of the range, but the load step is missing. The engine does not invent a load step.'
+              : 'Every working set reached the top of the range, but no load is stored. The engine does not invent a load number.',
             'roadmap');
         }
         ex.appliedFrom = lastSessionKey(ex);
@@ -1027,6 +1153,9 @@ function assembleProgram(settings, sessions, trims) {
     equipment: settings.equipment || null,
     avoid: settings.avoid || [],
     minutesPerSession: settings.minutesPerSession ?? null,
+    sessionLength: settings.sessionLength || null,
+    lowerBackOptions: !!settings.lowerBackOptions,
+    shoulderOptions: !!settings.shoulderOptions,
     trims,
     scheme: 'double-progression',
     progressionLog: [],
@@ -1040,6 +1169,7 @@ function assembleProgram(settings, sessions, trims) {
 // ---------------------------------------------------------------------------
 
 const isText = v => typeof v === 'string' && v !== '';
+const isName = v => isText(v) && v.length <= 80;
 const isFlag = v => typeof v === 'boolean';
 const isWhole = (lo, hi) => v => Number.isInteger(v) && v >= lo && v <= hi;
 const isOneOf = list => v => list.includes(v);
@@ -1047,7 +1177,7 @@ const isListOf = check => v => Array.isArray(v) && v.every(check);
 const optional = check => v => v == null || check(v);
 
 const PROGRAM_FIELDS = [
-  ['name', isText, 'text'],
+  ['name', isName, 'text of 80 characters or fewer'],
   ['goal', isOneOf(Object.keys(RIR_DEFAULT)), `one of ${Object.keys(RIR_DEFAULT).join(', ')}`],
   ['experience', isOneOf(Object.keys(BAND_GROWTH)), 'novice or experienced'],
   ['availability', isOneOf(['normal', 'reduced']), 'normal or reduced'],
@@ -1057,17 +1187,21 @@ const PROGRAM_FIELDS = [
   ['equipment', optional(isListOf(isText)), 'a list of names'],
   ['avoid', optional(isListOf(isText)), 'a list of names'],
   ['minutesPerSession', optional(Number.isFinite), 'a number or null'],
+  ['sessionLength', optional(isOneOf(['snack', 'shorter', 'longer'])), 'snack, shorter or longer'],
+  ['lowerBackOptions', optional(isFlag), 'true or false'],
+  ['shoulderOptions', optional(isFlag), 'true or false'],
   ['trims', optional(isListOf(t => t && isText(t.session) && isText(t.name) && isWhole(1, 600)(t.from) && isWhole(0, 600)(t.to))), 'a list of set cuts'],
   ['scheme', optional(isOneOf(['double-progression'])), 'double-progression'],
   ['progressionLog', optional(isListOf(r => r && isText(r.exercise) && isText(r.field) && 'from' in r && 'to' in r && isText(r.reason) && isText(r.brief))), 'a list of progression log rows'],
-  ['sessions', v => Array.isArray(v) && v.length > 0, 'a list with at least one session']
+  ['sessionsPerWeek', optional(isWhole(1, 6)), 'a whole number from 1 to 6'],
+  ['sessions', v => Array.isArray(v) && v.length > 0 && v.length <= 6, 'a list of 1 to 6 sessions']
 ];
 const SESSION_FIELDS = [
-  ['name', isText, 'text'],
+  ['name', isName, 'text of 80 characters or fewer'],
   ['exercises', Array.isArray, 'a list']
 ];
 const EXERCISE_FIELDS = [
-  ['name', isText, 'text'],
+  ['name', isName, 'text of 80 characters or fewer'],
   ['pattern', isOneOf(PATTERNS), `one of ${PATTERNS.join(', ')}`],
   ['muscle', isOneOf(MUSCLES), `one of ${MUSCLES.join(', ')}`],
   ['synergists', optional(isListOf(isOneOf(MUSCLES))), 'a list of muscle names'],
@@ -1230,7 +1364,6 @@ function applySchedulePreset(id, settings) {
   const next = Object.assign({}, settings, {
     equipment: Array.isArray(settings.equipment) ? settings.equipment.slice() : settings.equipment
   });
-  if (id === 'twenty' || id === 'kitchen') next.minutesPerSession = 20;
   if (id === 'travel') next.equipment = [];
   return next;
 }
@@ -1249,5 +1382,5 @@ const ENGINE = {
   muscleFrequency, pairGroups, estimateSessionMinutes,
   emptyAdherence, parseAdherence, markSession, setIntention,
   adherenceSummary, plannedVolume, applySchedulePreset, RETURN_LINE,
-  MAX_ADHERENCE_SLOT
+  MAX_ADHERENCE_SLOT, SESSION_LENGTHS
 };

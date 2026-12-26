@@ -14,6 +14,7 @@
   let adherence = ENGINE.emptyAdherence();
   let ignoreInput = false;
   let adherenceSaveOk = true;
+  let storedCorrupt = false;
 
   // --- tiny DOM builder (no innerHTML with untrusted text) -----------------
   function h(tag, attrs, ...children) {
@@ -32,9 +33,15 @@
     return node;
   }
 
+  let fieldSeq = 0;
   function field(labelText, control, hint) {
+    if (control && !control.id) {
+      fieldSeq += 1;
+      control.id = 'fld-' + fieldSeq;
+    }
     return h('div', { class: 'field' },
-      h('label', {}, labelText, control),
+      h('label', { for: control.id }, labelText),
+      control,
       hint ? h('p', { class: 'field-hint' }, hint) : null);
   }
 
@@ -44,7 +51,8 @@
     const sessionsPerWeek = parseInt(settingsForm.querySelector('#set-sessions').value, 10);
     const experience = settingsForm.querySelector('input[name="experience"]:checked').value;
     const availability = settingsForm.querySelector('input[name="availability"]:checked').value;
-    const minutes = parseInt(settingsForm.querySelector('#set-minutes').value, 10);
+    const sessionLength = (settingsForm.querySelector('input[name="sessionLength"]:checked') || {}).value || 'shorter';
+    const minutes = ENGINE.SESSION_LENGTHS[sessionLength];
     return {
       name: settingsForm.querySelector('#set-name').value.trim() || 'My program',
       goal,
@@ -56,7 +64,10 @@
       priorityMuscle: settingsForm.querySelector('#set-priority').value,
       equipment: Array.from(settingsForm.querySelectorAll('input[name="equipment"]:checked')).map(cb => cb.value),
       avoid: settingsForm.querySelector('#set-avoid').value.split(',').map(s => s.trim()).filter(Boolean),
-      minutesPerSession: isNaN(minutes) ? null : minutes
+      sessionLength,
+      lowerBackOptions: settingsForm.querySelector('#set-lower-back').checked,
+      shoulderOptions: settingsForm.querySelector('#set-shoulder').checked,
+      minutesPerSession: minutes == null ? null : minutes
     };
   }
 
@@ -74,8 +85,14 @@
       cb.checked = !program.equipment || program.equipment.includes(cb.value);
     });
     settingsForm.querySelector('#set-avoid').value = (program.avoid || []).join(', ');
-    settingsForm.querySelector('#set-minutes').value =
-      program.minutesPerSession == null ? '' : String(program.minutesPerSession);
+    const length = program.sessionLength
+      || (program.minutesPerSession == null ? 'longer'
+        : program.minutesPerSession >= 75 ? 'longer'
+          : program.minutesPerSession <= 30 ? 'snack' : 'shorter');
+    const lengthInput = settingsForm.querySelector(`input[name="sessionLength"][value="${length}"]`);
+    if (lengthInput) lengthInput.checked = true;
+    settingsForm.querySelector('#set-lower-back').checked = !!program.lowerBackOptions;
+    settingsForm.querySelector('#set-shoulder').checked = !!program.shoulderOptions;
   }
 
   // --- state helpers ---------------------------------------------------------
@@ -117,7 +134,6 @@
         else ex[f] = v;
       }
       else if (f === 'unit') ex.unit = raw === 'seconds' ? 'seconds' : 'reps';
-      else if (f === 'pattern') ex.pattern = raw;
       else if (f === 'muscle') ex.muscle = raw;
       else if (f === 'rir') {
         let v = clampInt(raw, 0, 5, ex.rir);
@@ -182,8 +198,6 @@
 
   function fillPreset(id) {
     const mapped = ENGINE.applySchedulePreset(id, readSettings());
-    settingsForm.querySelector('#set-minutes').value =
-      mapped.minutesPerSession == null ? '' : String(mapped.minutesPerSession);
     settingsForm.querySelectorAll('input[name="equipment"]').forEach(cb => {
       cb.checked = (mapped.equipment || []).includes(cb.value);
     });
@@ -267,7 +281,7 @@
         h('h2', {}, 'No program yet'),
         h('p', {}, 'Choose a goal, a session count and the options above, then select ',
           h('strong', {}, 'Generate starter program'),
-          '. With the default time budget the generator targets weekly sets inside the productive band; smaller budgets may trim work first. The notes list flags anything outside the evidence-based range after you edit.')));
+          '. The session-length control sets a snack, a 45-minute workout, or a 90-minute workout. The notes list flags anything outside the evidence-based range after you edit.')));
       renderNotes([]);
       renderAdherence();
       return;
@@ -344,12 +358,12 @@
     const head = h('div', { class: 'session-head' },
       h('h3', {}, h('label', {}, 'Session name', h('input', {
         type: 'text', value: session.name, 'data-path': `s.${si}.name`,
-        'aria-label': 'Session name', class: 'session-name'
+        'aria-label': `Session name, session ${si + 1}`, class: 'session-name'
       }))),
       h('p', { class: 'session-meta muted' }, sessionMeta(session)),
       h('div', { class: 'row-actions' },
-        moveBtn('up', `s.${si}`, 'Move session up'),
-        moveBtn('down', `s.${si}`, 'Move session down'),
+        moveBtn('up', `s.${si}`, `Move session up, session ${si + 1}`),
+        moveBtn('down', `s.${si}`, `Move session down, session ${si + 1}`),
         h('button', {
           type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-session', 'data-si': si
         }, 'Remove session')));
@@ -381,20 +395,19 @@
     for (const id of ['A', 'B', 'C']) {
       pairOptions.push(h('option', { value: id, selected: ex.pair === id }, `Group ${id}`));
     }
-    const patternSel = h('select', { 'data-path': `${p}.pattern`, 'aria-label': 'Movement pattern' },
-      PATTERNS.map(pt => h('option', { value: pt, selected: ex.pattern === pt }, pt)));
+    const patternText = h('p', { class: 'pattern-readout', 'aria-label': 'Movement pattern' }, ex.pattern);
     const muscleSel = h('select', { 'data-path': `${p}.muscle`, 'aria-label': 'Primary muscle' },
       MUSCLES.map(m => h('option', { value: m, selected: ex.muscle === m }, m)));
 
     return h('div', { class: 'ex' },
       h('div', { class: 'ex-top' },
-        h('label', {}, 'Exercise name', h('input', { type: 'text', value: ex.name, 'data-path': `${p}.name`, 'aria-label': 'Exercise name', class: 'ex-name' })),
+        h('label', {}, 'Exercise name', h('input', { type: 'text', value: ex.name, 'data-path': `${p}.name`, 'aria-label': `Exercise name, ${ex.name}`, class: 'ex-name' })),
         h('div', { class: 'row-actions' },
-          moveBtn('up', p, 'Move exercise up'),
-          moveBtn('down', p, 'Move exercise down'),
+          moveBtn('up', p, `Move exercise up, ${ex.name}`),
+          moveBtn('down', p, `Move exercise down, ${ex.name}`),
           h('button', { type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-exercise', 'data-si': si, 'data-ei': ei }, 'Remove'))),
       h('div', { class: 'ex-fields' },
-        field('Pattern', patternSel),
+        field('Pattern', patternText),
         field('Muscle', muscleSel),
         field('Sets', h('input', { type: 'number', min: 1, max: 10, value: ex.sets, 'data-path': `${p}.sets`, inputmode: 'numeric' })),
         field('Reps from', h('input', { type: 'number', min: 1, max: 600, value: ex.repMin, 'data-path': `${p}.repMin`, inputmode: 'numeric' })),
@@ -409,8 +422,8 @@
         field('Last reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.lastReps), 'data-path': `${p}.lastReps`, 'aria-label': 'Last reps' })),
         field('Last RIR', h('input', { type: 'number', min: 0, max: 5, value: numValue(ex.lastRir), 'data-path': `${p}.lastRir`, 'aria-label': 'Last RIR', inputmode: 'numeric' })),
         field('Last load', h('input', { type: 'number', step: 'any', value: numValue(ex.lastLoad), 'data-path': `${p}.lastLoad`, 'aria-label': 'Last load', inputmode: 'decimal' })),
-        field('Previous reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.prevReps), 'data-path': `${p}.prevReps`, 'aria-label': 'Previous reps' })),
-        field('Previous load', h('input', { type: 'number', step: 'any', value: numValue(ex.prevLoad), 'data-path': `${p}.prevLoad`, 'aria-label': 'Previous load', inputmode: 'decimal' })),
+        field('Prev reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.prevReps), 'data-path': `${p}.prevReps`, 'aria-label': 'Previous reps' })),
+        field('Prev load', h('input', { type: 'number', step: 'any', value: numValue(ex.prevLoad), 'data-path': `${p}.prevLoad`, 'aria-label': 'Previous load', inputmode: 'decimal' })),
         field('Next reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.nextReps), 'data-path': `${p}.nextReps`, 'aria-label': 'Next reps' }))));
   }
 
@@ -427,21 +440,21 @@
       const paired = (a.sets + b.sets) * 40 + Math.max(a.sets, b.sets) * 45;
       const saved = Math.max(0, Math.round((straight - paired) / 60));
       lines.push(h('p', { class: 'pair-note muted' },
-        `Superset ${id} (${a.pattern} + ${b.pattern}): the opposing muscle rests while the other works. Matched-volume trials show about 36% less session time with higher perceived exertion; this pair is roughly ${saved} min shorter than straight sets.`));
+        `Superset ${id} (${a.pattern} + ${b.pattern}): the opposing muscle rests while the other works. This pair is roughly ${saved} min shorter than straight sets.`));
     }
     return lines.length ? h('div', { class: 'pair-lines' }, lines) : null;
   }
 
   function renderAddForm(si) {
     const groups = {};
-    for (const pt of PATTERNS) groups[pt] = EXERCISE_LIBRARY.filter(e => e.pattern === pt);
+    for (const pt of PATTERNS) groups[pt] = EXERCISE_LIBRARY.filter(e => e.pattern === pt && e.id !== 'rdl');
     const sel = h('select', { id: `lib-${si}` },
       h('option', { value: '' }, 'Choose an exercise…'),
       PATTERNS.map(pt => h('optgroup', { label: pt },
         groups[pt].map(e => h('option', { value: e.id }, e.name)))),
       h('option', { value: 'custom' }, 'Custom exercise…'));
     const custom = h('div', { class: 'custom-ex', hidden: true },
-      field('Name', h('input', { type: 'text', id: `custom-name-${si}`, class: 'ex-name' })),
+      field('Name', h('input', { type: 'text', id: `custom-name-${si}`, class: 'ex-name', maxlength: 80 })),
       field('Pattern', h('select', { id: `custom-pattern-${si}` }, PATTERNS.map(pt => h('option', { value: pt }, pt)))),
       field('Muscle', h('select', { id: `custom-muscle-${si}` }, MUSCLES.map(m => h('option', { value: m }, m)))),
       field('Compound', h('input', { type: 'checkbox', id: `custom-compound-${si}` })));
@@ -458,7 +471,7 @@
       if (!v) { msg.textContent = 'Choose an exercise first.'; return; }
       let ex;
       if (v === 'custom') {
-        const name = document.getElementById(`custom-name-${si}`).value.trim();
+        const name = document.getElementById(`custom-name-${si}`).value.trim().slice(0, 80);
         if (!name) { msg.textContent = 'Give the custom exercise a name.'; return; }
         ex = {
           name,
@@ -485,8 +498,8 @@
     const totals = ENGINE.weeklyMuscleTotals(program);
     const band = ENGINE.bandFor(program);
     const isGrowth = program.goal !== 'maintain' && program.availability !== 'reduced';
-    const cap = program.priorityMuscle ? ENGINE.PRIORITY_CAP : ENGINE.HARD_CAP;
-    const softCap = program.priorityMuscle ? ENGINE.PRIORITY_CAP : ENGINE.SOFT_CAP;
+    const capFor = m => (program.priorityMuscle === m ? ENGINE.PRIORITY_CAP : ENGINE.HARD_CAP);
+    const softCapFor = m => (program.priorityMuscle === m ? ENGINE.PRIORITY_CAP : ENGINE.SOFT_CAP);
     const bandLabel = isGrowth ? `productive band ${band[0]}-${band[1]}` : `maintenance range ${band[0]}-${band[1]}`;
     const caption = isGrowth
       ? 'Weekly hard sets per muscle, fractional counting'
@@ -495,10 +508,13 @@
     const rows = MUSCLES.map(m => {
       const v = Math.round(totals[m] * 10) / 10;
       let status;
-      if (v === 0) status = 'not trained';
+      // Blank snack status only for true snack layouts; floor-path snacks keep maintain/reduced flags.
+      const snackLayout = program.sessionLength === 'snack' && program.goal !== 'maintain' && program.availability !== 'reduced';
+      if (snackLayout && !(m === 'hamstrings' && v === 0)) status = '';
+      else if (v === 0) status = 'not trained';
       else if (v < band[0]) status = isGrowth && v < ENGINE.FLOOR_GROWTH ? 'below the growth floor of ' + ENGINE.FLOOR_GROWTH : 'below ' + bandLabel;
-      else if (v > cap) status = 'above the ' + cap + '-set data limit';
-      else if (v > softCap) status = 'above the soft cap of ' + softCap;
+      else if (v > capFor(m)) status = 'above the ' + capFor(m) + '-set data limit';
+      else if (v > softCapFor(m)) status = 'above the soft cap of ' + softCapFor(m);
       else status = (v > band[1] ? 'above ' : 'inside ') + bandLabel;
       return h('tr', {},
         h('th', { scope: 'row' }, m),
@@ -518,8 +534,8 @@
   }
 
   function renderWhy() {
-    return h('section', { class: 'why', 'aria-label': 'How this program follows the evidence' },
-      h('h2', {}, 'How this program follows the evidence'),
+    return h('section', { class: 'why', 'aria-label': 'Why this program' },
+      h('h2', {}, 'Why this program'),
       h('ul', {}, ENGINE.whyThisProgram(program).map(t => h('li', {}, t))));
   }
 
@@ -610,8 +626,6 @@
     }
   });
 
-  document.getElementById('preset-twenty').addEventListener('click', () => fillPreset('twenty'));
-  document.getElementById('preset-kitchen').addEventListener('click', () => fillPreset('kitchen'));
   document.getElementById('preset-travel').addEventListener('click', () => fillPreset('travel'));
 
   document.getElementById('mark-complete-btn').addEventListener('click', () => {
@@ -639,7 +653,8 @@
 
   document.getElementById('generate-btn').addEventListener('click', () => {
     const settings = readSettings();
-    if (program && !window.confirm('Generate a new program? The current program in the editor will be replaced. Export it first if you want to keep it.')) return;
+    if ((program || storedCorrupt) && !window.confirm('Generate a new program? The current program in the editor will be replaced. Export it first if you want to keep it.')) return;
+    storedCorrupt = false;
     const msg = document.getElementById('generate-msg');
     try {
       program = ENGINE.generateProgram(settings);
@@ -801,7 +816,10 @@
     const error = data && ENGINE.programError(data);
     if (error) document.getElementById('import-msg').textContent = `The program saved in this browser could not be opened. ${error} It stays saved until you generate or import another.`;
     else if (data) { program = data; syncSettingsForm(); }
-  } catch (e) { /* fresh start */ }
+  } catch (e) {
+    storedCorrupt = true;
+    document.getElementById('import-msg').textContent = 'The program saved in this browser could not be opened. The saved JSON is corrupt. It stays saved until you generate or import another.';
+  }
   try {
     adherence = ENGINE.parseAdherence(localStorage.getItem(ADHERENCE_KEY));
   } catch (e) { adherence = ENGINE.emptyAdherence(); }

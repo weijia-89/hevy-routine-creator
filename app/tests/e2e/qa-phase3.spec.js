@@ -152,25 +152,18 @@ test('if-then plan saves and reappears after reload', async ({ page }) => {
   await expect(page.locator('#if-then-shown')).toHaveText('Saved plan: after coffee, I train');
 });
 
-test('20-minute and kitchen-window presets set minutes to 20 and do not generate', async ({ page }) => {
-  await expect(page.locator('#set-minutes')).toHaveValue('65');
-  await page.locator('#preset-twenty').click();
-  await expect(page.locator('#set-minutes')).toHaveValue('20');
+test('session length defaults to shorter and does not generate until Generate', async ({ page }) => {
+  await expect(page.locator('input[name="sessionLength"][value="shorter"]')).toBeChecked();
   await expect(page.getByLabel('Exercise name')).toHaveCount(0);
   await expect(page.locator('.empty-state')).toContainText('No program yet');
-
-  await page.locator('#set-minutes').fill('65');
-  await page.locator('#preset-kitchen').click();
-  await expect(page.locator('#set-minutes')).toHaveValue('20');
-  await expect(page.getByLabel('Exercise name')).toHaveCount(0);
 });
 
-test('travel preset clears gym equipment, keeps minutes, and Generate uses the bodyweight path', async ({ page }) => {
-  await expect(page.locator('#set-minutes')).toHaveValue('65');
+test('travel preset clears gym equipment, keeps session length, and Generate uses the bodyweight path', async ({ page }) => {
+  await expect(page.locator('input[name="sessionLength"][value="shorter"]')).toBeChecked();
   await page.locator('#preset-travel').click();
   const equipment = page.getByRole('group', { name: 'Equipment' });
   for (const name of GYM_EQUIPMENT) await expect(equipment.getByRole('checkbox', { name })).not.toBeChecked();
-  await expect(page.locator('#set-minutes')).toHaveValue('65');
+  await expect(page.locator('input[name="sessionLength"][value="shorter"]')).toBeChecked();
   await expect(page.getByLabel('Exercise name')).toHaveCount(0);
 
   await generate(page);
@@ -179,16 +172,10 @@ test('travel preset clears gym equipment, keeps minutes, and Generate uses the b
   const names = await exerciseNames(page);
   expect(names.filter(name => BARBELL_NAMES.test(name))).toEqual([]);
   expect(names.some(name => /pull-up|inverted row/i.test(name))).toBeTruthy();
-  expect(names.some(name => /back extension|nordic curl|deadlift|romanian deadlift|hip thrust/i.test(name))).toBeTruthy();
+  expect(names.some(name => /back extension|nordic curl|deadlift|hip thrust/i.test(name))).toBeTruthy();
 });
 
-test('user can edit filled preset values before Generate', async ({ page }) => {
-  await page.locator('#preset-twenty').click();
-  await expect(page.locator('#set-minutes')).toHaveValue('20');
-  await page.locator('#set-minutes').fill('30');
-  await generate(page);
-  expect((await page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')))).minutesPerSession).toBe(30);
-
+test('user can edit travel equipment before Generate', async ({ page }) => {
   await page.locator('#preset-travel').click();
   await page.getByRole('group', { name: 'Equipment' }).getByRole('checkbox', { name: 'Barbell' }).check();
   await generate(page);
@@ -287,9 +274,7 @@ test('Phase 3 labels, empty states, button hierarchy, hidden return line and cha
     await page.evaluate(() => localStorage.clear());
     await page.reload();
 
-    await expect(page.getByRole('group', { name: 'Schedule-fit presets' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '20-minute minimum' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Kitchen-window' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Session length' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Travel' })).toBeVisible();
     await expect(page.locator('label[for="if-then-plan"]')).toHaveText('If-then plan');
     await expect(page.locator('#adherence-empty')).toBeVisible();
@@ -299,7 +284,7 @@ test('Phase 3 labels, empty states, button hierarchy, hidden return line and cha
     const generateClass = await page.locator('#generate-btn').getAttribute('class');
     const completeClass = await page.locator('#mark-complete-btn').getAttribute('class');
     const skipClass = await page.locator('#mark-missed-btn').getAttribute('class');
-    const presetClass = await page.locator('#preset-twenty').getAttribute('class');
+    const presetClass = await page.locator('#preset-travel').getAttribute('class');
     expect(generateClass).toMatch(/btn-primary/);
     expect(completeClass).toMatch(/btn-primary/);
     expect(skipClass).not.toMatch(/btn-primary/);
@@ -312,7 +297,7 @@ test('Phase 3 labels, empty states, button hierarchy, hidden return line and cha
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     expect(overflow, width + ' overflow').toBeFalsy();
 
-    for (const sel of ['#preset-twenty', '#preset-kitchen', '#preset-travel', '#mark-complete-btn', '#mark-missed-btn', '#if-then-plan']) {
+    for (const sel of ['#preset-travel', '#mark-complete-btn', '#mark-missed-btn', '#if-then-plan']) {
       const box = await page.locator(sel).boundingBox();
       expect(box, sel + ' box at ' + width).toBeTruthy();
       expect(box.height, sel + ' height at ' + width).toBeGreaterThanOrEqual(24);
@@ -332,7 +317,7 @@ test('Phase 3 labels, empty states, button hierarchy, hidden return line and cha
         hint: getComputedStyle(document.querySelector('label[for="if-then-plan"]').parentElement.querySelector('.field-hint')).color,
         complete: pick('#mark-complete-btn'),
         skip: pick('#mark-missed-btn'),
-        preset: pick('#preset-twenty'),
+        preset: pick('#preset-travel'),
         plan: pick('#if-then-plan'),
         pageBg: getComputedStyle(document.body).backgroundColor
       };

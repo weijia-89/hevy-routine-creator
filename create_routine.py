@@ -7,7 +7,7 @@ in this file or via CLI flags -- see README.md.
 
 Safety defaults:
 - Reads HEVY_API_KEY strictly from os.environ (never printed or logged).
-- Enforces HTTPS-only API host, pageSize=10, HTTP 429 backoff, and 150-set cap.
+- Enforces HTTPS-only API host, pageSize=10, GET-only HTTP 429 backoff, and 150-set cap.
 - Defaults to --dry-run (preview only); requires --apply to POST /v1/routines.
 - Always creates a NEW routine so existing routines are never overwritten.
 
@@ -161,12 +161,12 @@ def api_request(
                 return json.loads(raw) if raw else {}
         except urllib.error.HTTPError as exc:
             err_body = _scrub(exc.read().decode("utf-8", errors="replace")[:400], api_key)
-            if exc.code == 429 and attempt < max_retries:
+            if method != "POST" and exc.code == 429 and attempt < max_retries:
                 wait = min(30.0, 2.0 * (2**attempt))
                 print(f"HTTP 429 rate-limited; backing off {wait:.0f}s...", file=sys.stderr)
                 time.sleep(wait)
                 continue
-            if exc.code in (500, 502, 503, 504) and attempt < max_retries:
+            if method != "POST" and exc.code in (500, 502, 503, 504) and attempt < max_retries:
                 wait = min(20.0, 1.5 * (2**attempt))
                 print(f"HTTP {exc.code}; retrying in {wait:.1f}s...", file=sys.stderr)
                 time.sleep(wait)

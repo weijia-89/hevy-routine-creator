@@ -8,7 +8,7 @@ const PROGRESSION_LABELS = ['Load', 'Load step', 'Last reps', 'Last RIR', 'Last 
 
 const generate = page => page.locator('#generate-btn').click();
 const card = page => page.locator('.ex').first();
-const field = (page, label) => card(page).getByLabel(label, { exact: true });
+const field = (page, label) => card(page).getByLabel(label, { exact: label !== 'Exercise name' });
 const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
 const importText = (page, text) => page.locator('#import-file').setInputFiles(
   { name: 'program.json', mimeType: 'application/json', buffer: Buffer.from(text) });
@@ -304,7 +304,7 @@ test('progression fields keep labels, 24px targets and 4.5:1 label contrast at 1
       const cardEl = document.querySelector('.ex');
       return labels.map(name => {
         const input = [...cardEl.querySelectorAll('input')].find(el => el.getAttribute('aria-label') === name);
-        const lab = input.closest('label');
+        const lab = (input.id && cardEl.querySelector(`label[for="${input.id}"]`)) || input.closest('label');
         return {
           name,
           labelled: !!(lab || input.getAttribute('aria-label')),

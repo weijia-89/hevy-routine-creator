@@ -94,6 +94,11 @@ function sweep(minutesPerSession) {
           assert(est <= minutesPerSession, `${at}: estimate of ${est} minutes is over the budget`);
         }
       }
+      if (s.goal === 'maintain' || s.availability === 'reduced') {
+        const floorNote = noteTexts(program).some(t => /brief 07 session floor/i.test(t));
+        assert(program.sessions.length <= 2 || floorNote, `${where}: floor path built ${program.sessions.length} sessions without the brief 07 session-floor note`);
+        assert(program.sessions.length === (s.sessionsPerWeek === 1 ? 1 : 2), `${where}: floor path built ${program.sessions.length} sessions`);
+      }
       assert.deepEqual(generateProgram(settings), program, `${where}: second run differs`);
     });
   }
@@ -102,7 +107,7 @@ function sweep(minutesPerSession) {
 // Minimal DOM stand-in: form controls and their defaults come from index.html.
 class FakeNode {
   constructor(attrs = {}) {
-    Object.assign(this, { attrs, kids: [], on: {}, text: '', value: attrs.value || '', hidden: false });
+    Object.assign(this, { attrs, kids: [], on: {}, text: '', value: attrs.value || '', hidden: false, tag: '' });
   }
   set textContent(v) { this.text = String(v); this.kids = []; }
   get textContent() { return this.text + this.kids.map(k => k.textContent).join(' '); }
@@ -113,7 +118,7 @@ class FakeNode {
   querySelector() { return null; }
 }
 
-function openPage(stored, adherenceStored) {
+function openPage(stored, adherenceStored, confirmFn) {
   const html = read('index.html');
   const attrsOf = (text) => Object.fromEntries([...text.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(m => [m[1], m[2] === undefined ? true : m[2]]));
   const controls = [...html.matchAll(/<input\b([^>]*)>/g)].map(m => Object.assign(new FakeNode(attrsOf(m[1])), { checked: /\bchecked\b/.test(m[1]) }));
@@ -133,7 +138,7 @@ function openPage(stored, adherenceStored) {
   const document = {
     activeElement: null,
     getElementById: id => byId[id] || (byId[id] = new FakeNode()),
-    createElement: () => new FakeNode(),
+    createElement: (tag) => Object.assign(new FakeNode(), { tag }),
     createTextNode: t => Object.assign(new FakeNode(), { text: t })
   };
   const store = {};
@@ -149,7 +154,7 @@ function openPage(stored, adherenceStored) {
     if (this.onload) this.onload();
   };
   new Function('document', 'localStorage', 'window', 'FileReader', engineSrc + '\n' + uiSrc)(
-    document, localStorage, { confirm: () => true }, FakeFileReader);
+    document, localStorage, { confirm: confirmFn || (() => true) }, FakeFileReader);
   return {
     control: (selector) => all(selector)[0],
     choose: (name, value) => all(`input[name="${name}"]`).forEach(c => { c.checked = c.attrs.value === value; }),
@@ -160,7 +165,17 @@ function openPage(stored, adherenceStored) {
     adherence: () => JSON.parse(store['hevy-routine-designer:adherence'] || 'null'),
     localStorage,
     store,
-    text: (id) => byId[id].textContent
+    text: (id) => (byId[id] ? byId[id].textContent : ''),
+    addOptionNames: () => {
+      const names = [];
+      const walk = (node) => {
+        if (!node) return;
+        if (node.tag === 'option') names.push(node.textContent);
+        for (const kid of node.kids || []) walk(kid);
+      };
+      walk(byId['program-area']);
+      return names;
+    }
   };
 }
 
@@ -266,18 +281,24 @@ test('a calf raise does not count as squat-or-hinge coverage', () => {
 });
 
 test('avoiding squat or hinge leaves the other one in every session, on every path', () => {
-  for (const [avoided, other] of [['squat', 'hinge'], ['hinge', 'squat']]) {
-    eachSetting((s, id) => {
-      const program = generateProgram({ ...s, avoid: [avoided] });
-      for (const session of program.sessions) {
-        assert.deepEqual(missingFrom(session), [], `avoid ${avoided} ${id} ${session.name}`);
-        const lower = session.exercises.filter(e => e.muscle !== 'calves').map(e => e.pattern);
-        assert(lower.includes(other) && !lower.includes(avoided), `avoid ${avoided} ${id}: ${lower}`);
-      }
-      if (s.availability === 'reduced') {
-        assert(!noteTexts(program).some(t => /^(Squat|Hinge) pattern: 0 sets/.test(t)), `avoid ${avoided} ${id}: flags the avoided pattern as missing`);
-      }
-    });
+  for (const sessionLength of [undefined, 'snack']) {
+    for (const [avoided, other] of [['squat', 'hinge'], ['hinge', 'squat']]) {
+      eachSetting((s, id) => {
+        const where = `${sessionLength || 'default'} avoid ${avoided} ${id}`;
+        const program = generateProgram({ ...s, avoid: [avoided], sessionLength });
+        for (const session of program.sessions) {
+          assert.deepEqual(missingFrom(session), [], `${where} ${session.name}`);
+          const lower = session.exercises.filter(e => e.muscle !== 'calves').map(e => e.pattern);
+          assert(lower.includes(other) && !lower.includes(avoided), `${where}: ${lower}`);
+        }
+        if (s.availability === 'reduced') {
+          assert(!noteTexts(program).some(t => /^(Squat|Hinge) pattern: 0 sets/.test(t)), `${where}: flags the avoided pattern as missing`);
+        }
+        if (sessionLength === 'snack') {
+          assert(!noteTexts(program).some(t => /has no squat or hinge/.test(t)), `${where}: ${noteTexts(program).join(' | ')}`);
+        }
+      });
+    }
   }
 });
 
@@ -290,7 +311,8 @@ test('an exercise is available when any one of its equipment sets is owned', () 
     assert(uses(['machine'], name), `${name} missing with a machine`);
     assert(uses(['bands'], name), `${name} missing with bands`);
   }
-  for (const eq of ['barbell', 'dumbbell', 'bands']) assert(uses([eq], 'Romanian deadlift'), `Romanian deadlift missing with ${eq}`);
+  for (const eq of ['barbell', 'dumbbell', 'bands']) assert(!uses([eq], 'Romanian deadlift'), `Romanian deadlift generated with ${eq}`);
+  assert(uses(['barbell', 'bench'], 'Hip thrust') || uses(['machine'], 'Leg curl') || uses(['bodyweight'], 'Back extension'), 'hinge coverage missing after leaving Romanian deadlift out');
   for (const name of ['Leg press', 'Leg extension']) {
     assert(uses(['machine'], name), `${name} missing with a machine`);
     assert(!uses(['barbell', 'dumbbell', 'bands', 'bench'], name), `${name} generated without a machine`);
@@ -342,7 +364,7 @@ test('a muscle with zero weekly sets is named with the reason it is empty', () =
     const avoided = noteFor(generateProgram({ ...base, goal, avoid: ['calf raise'] }), 'Calves');
     assert(avoided && /avoid list/.test(avoided.text) && /Calf raise/.test(avoided.text), `${goal}: no avoid-list reason`);
   }
-  const both = noteFor(generateProgram({ ...base, equipment: ['dumbbell'], avoid: ['RDL'] }), 'Hamstrings');
+  const both = noteFor(generateProgram({ ...base, equipment: ['dumbbell'], avoid: ['RDL', 'Nordic curl'] }), 'Hamstrings');
   assert(both && /avoid list/.test(both.text) && /equipment list/.test(both.text) && /Leg curl/.test(both.text), 'no equipment reason');
   const short = noteFor(generateProgram({ ...base, minutesPerSession: 20 }), 'Calves');
   assert(short && /20-minute budget/.test(short.text), 'no time-budget reason');
@@ -527,44 +549,49 @@ test('UI: a stored program that fails the check is reported and kept, not overwr
   assert.match(page.text('program-area'), /No program yet/);
 });
 
-test('UI: page defaults own all equipment, set a 65-minute budget and apply it', () => {
+test('UI: empty state names the session-length control', () => {
+  const page = openPage();
+  const text = page.text('program-area');
+  assert.match(text, /No program yet/);
+  assert.match(text, /session.length/i);
+  assert(!/default time budget/i.test(text), text);
+});
+
+test('UI: page defaults own all equipment, set a 45-minute shorter workout and apply it', () => {
   const page = openPage();
   page.generate();
   const program = page.saved();
   assert.deepEqual([...program.equipment].sort(), [...FULL].sort());
-  assert.equal(program.minutesPerSession, 65);
-  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 65));
-  assert.equal(audit(program).filter(n => n.level === 'flag').length, 0);
-  assert.equal((program.trims || []).length, 0);
-  assert.equal(program.olderFloor, true, 'the higher reduced-week floor is not on by default');
+  assert.equal(program.sessionLength, 'shorter');
+  assert.equal(program.minutesPerSession, 45);
+  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 45));
+  assert.equal(program.olderFloor, true, 'the higher reduced-week floor is on by default');
 });
 
-test('UI: equipment, avoid and minutes inputs reach the generator and the notes', () => {
+test('UI: equipment, avoid and session length reach the generator and the notes', () => {
   const page = openPage();
   page.control('input[name="equipment"][value="machine"]').checked = false;
   page.control('#set-avoid').value = 'RDL, , overhaed press';
-  page.control('#set-minutes').value = '30';
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
   page.generate();
   const program = page.saved();
   assert.deepEqual([...program.equipment].sort(), ['bands', 'barbell', 'bench', 'dumbbell']);
   assert.deepEqual(program.avoid, ['RDL', 'overhaed press']);
-  assert.equal(program.minutesPerSession, 30);
-  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 30));
+  assert.equal(program.sessionLength, 'snack');
   assert(!allNames(program).some(n => /Romanian|Leg press/.test(n)), allNames(program).join());
   assert(page.text('notes-box').includes('"overhaed press"'), 'the unmatched avoid entry is not shown');
-  assert(/trimmed to fit your 30-minute budget/.test(page.text('notes-box')), 'the trim is not shown');
 });
 
-test('UI: an empty minutes box means no limit, and a block keeps the current program', () => {
+test('UI: a longer workout uses a 90-minute budget', () => {
   const page = openPage();
-  page.control('#set-minutes').value = '';
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="longer"]').checked = true;
   page.generate();
-  const before = page.saved();
-  assert.equal(before.minutesPerSession, null);
-  page.control('#set-minutes').value = '5';
-  page.generate();
-  assert(/Session 1 .*5 minutes over/.test(page.text('generate-msg')), page.text('generate-msg'));
-  assert.deepEqual(page.saved(), before);
+  const program = page.saved();
+  assert.equal(program.sessionLength, 'longer');
+  assert.equal(program.minutesPerSession, 90);
+  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 90));
 });
 
 test('UI: a stored program without the new fields loads and renders', () => {
@@ -572,7 +599,7 @@ test('UI: a stored program without the new fields loads and renders', () => {
   for (const key of ['equipment', 'avoid', 'minutesPerSession', 'trims']) delete old[key];
   const page = openPage(JSON.stringify(old));
   assert(page.text('program-area').includes('Test program'));
-  assert.equal(page.control('#set-minutes').value, '');
+  assert.equal(page.control('input[name="sessionLength"][value="longer"]').checked, true);
   assert.equal(page.control('input[name="equipment"][value="machine"]').checked, true);
 });
 
@@ -841,38 +868,35 @@ test('avoid list matches new names band row, pull-up, Pallof and Y-T-W', () => {
   assert(allNames(bw).some(n => /inverted row/i.test(n)), allNames(bw).join());
 });
 
-test('why block cites brief 08, 09 or 10 with un-upgraded tags when those movements are present', () => {
+const EVIDENCE_TAGS = /T1-verified|T2-verified|inferred:|speculative:/;
+
+test('why block explains the decisions this program used and has no evidence-grade tags', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  const defaults = whyText(program);
+  assert(!EVIDENCE_TAGS.test(defaults), defaults);
+  assert(/volume/i.test(defaults), defaults);
+  assert(/RIR/.test(defaults), defaults);
+  assert(/frequency/i.test(defaults) && /scheduling/i.test(defaults), defaults);
+  assert(/superset/i.test(defaults), defaults);
+  assert(/progression/i.test(defaults), defaults);
+  assert(/rest/i.test(defaults), defaults);
+  assert(!/optional accessories/i.test(defaults), defaults);
+  assert(!/36%|matched-volume trials|Brief 07 says/i.test(defaults), defaults);
+  assert(defaults.length < 900, `default why is ${defaults.length} characters`);
   const core = whyText(withLibraryMove('plank'));
-  assert(/brief 08/.test(core) && /T1-verified/.test(core), core);
-  assert(/not clinically more effective than other exercises/i.test(core), core);
-  const deadbug = whyText(withLibraryMove('deadbug'));
-  assert(/brief 08/.test(deadbug) && /T1-verified/.test(deadbug), deadbug);
+  assert(!EVIDENCE_TAGS.test(core), core);
+  assert(/core/i.test(core), core);
   const shoulder = whyText(withLibraryMove('pullapart'));
-  assert(/brief 09/.test(shoulder), shoulder);
-  assert(/optional accessor/i.test(shoulder), shoulder);
-  const face = whyText(withLibraryMove('facepull'));
-  assert(/brief 09/.test(face), face);
+  assert(!EVIDENCE_TAGS.test(shoulder), shoulder);
+  assert(/shoulder/i.test(shoulder), shoulder);
+  assert(/optional accessories/i.test(shoulder), shoulder);
   const back = whyText(withLibraryMove('bandrow'));
-  assert(/brief 10/.test(back), back);
-  assert(/speculative/.test(back), back);
-  const defaults = whyText(generateProgram({ ...base, equipment: FULL }));
-  assert(/brief 10/.test(defaults), defaults);
-  assert(!/\[consensus\].*band row|band row.*\[consensus\]/i.test(defaults));
-  const defaultNames = allNames(generateProgram({ ...base, equipment: FULL }));
-  for (const name of ['Band pull-apart', 'Band external rotation', 'Side-lying dumbbell external rotation', 'Prone Y-T-W', 'Band row', 'Back extension']) {
-    if (!defaultNames.includes(name)) assert(!defaults.includes(name), `default why names absent ${name}: ${defaults}`);
-  }
-  assert(shoulder.includes('Band pull-apart'), shoulder);
-  assert(back.includes('Band row'), back);
+  assert(!EVIDENCE_TAGS.test(back), back);
 });
 
-test('why block optional notes name walking, yoga, Pilates and directional mobility without a winner or prevention promise', () => {
+test('why block drops walking, yoga, Pilates and directional mobility notes', () => {
   const text = whyText(generateProgram({ ...base, equipment: FULL }));
-  for (const word of ['walking', 'yoga', 'Pilates', 'directional mobility']) {
-    assert(text.toLowerCase().includes(word.toLowerCase()), `missing ${word}: ${text}`);
-  }
-  assert(/RR 4\.76/.test(text), text);
-  assert(!/prevents back pain|best exercise for back/i.test(text), text);
+  assert(!/walking|yoga|Pilates|directional mobility|RR 4\.76|\bMDT\b/i.test(text), text);
 });
 
 test('canonical liability line is on the Avoid hint and in the footer', () => {
@@ -1305,22 +1329,12 @@ test('planned-volume totals match weeklyMuscleTotals', () => {
   assert.deepEqual(ENGINE.plannedVolume(program), ENGINE.weeklyMuscleTotals(program));
 });
 
-test('20-minute and kitchen-window presets set minutes to 20 and keep other settings', () => {
-  const settings = { ...base, equipment: FULL, minutesPerSession: 65, sessionsPerWeek: 3, availability: 'normal' };
-  for (const id of ['twenty', 'kitchen']) {
-    const next = ENGINE.applySchedulePreset(id, settings);
-    assert.equal(next.minutesPerSession, 20, id);
-    assert.deepEqual(next.equipment, FULL, id);
-    assert.equal(next.sessionsPerWeek, 3, id);
-    assert.equal(next.availability, 'normal', id);
-  }
-});
-
-test('travel preset clears gym equipment and keeps current minutes', () => {
-  const settings = { ...base, equipment: FULL, minutesPerSession: 65 };
+test('travel preset clears gym equipment and keeps current session length', () => {
+  const settings = { ...base, equipment: FULL, minutesPerSession: 45, sessionLength: 'shorter' };
   const next = ENGINE.applySchedulePreset('travel', settings);
   assert.deepEqual(next.equipment, []);
-  assert.equal(next.minutesPerSession, 65);
+  assert.equal(next.minutesPerSession, 45);
+  assert.equal(next.sessionLength, 'shorter');
   const program = generateProgram({ ...base, ...next });
   assert(program.sessions.length > 0);
 });
@@ -1444,31 +1458,24 @@ test('UI: a stored if-then plan reappears after the page opens', () => {
   assert.equal(page.control('#if-then-plan') ? page.control('#if-then-plan').value : page.text('if-then-plan'), 'after coffee, I train');
 });
 
-test('UI: 20-minute and kitchen-window presets fill minutes and do not generate', () => {
-  const page = openPage();
-  page.click('preset-twenty');
-  assert.equal(page.control('#set-minutes').value, '20');
-  assert.equal(page.saved(), null);
-  page.control('#set-minutes').value = '65';
-  page.click('preset-kitchen');
-  assert.equal(page.control('#set-minutes').value, '20');
-  assert.equal(page.saved(), null);
-});
-
-test('UI: travel preset clears gym equipment, keeps minutes, and does not generate', () => {
+test('UI: travel preset clears gym equipment, keeps session length, and does not generate', () => {
   const page = openPage();
   page.click('preset-travel');
   for (const eq of FULL) assert.equal(page.control(`input[name="equipment"][value="${eq}"]`).checked, false, eq);
-  assert.equal(page.control('#set-minutes').value, '65');
+  assert.equal(page.control('input[name="sessionLength"][value="shorter"]').checked, true);
   assert.equal(page.saved(), null);
 });
 
-test('UI: generate after a 20-minute preset uses the filled budget', () => {
+test('UI: generate after choosing snack uses one or two supersets', () => {
   const page = openPage();
-  page.click('preset-twenty');
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
   page.generate();
-  assert.equal(page.saved().minutesPerSession, 20);
-  assert(page.saved().sessions.every(s => estimateSessionMinutes(s) <= 20));
+  assert.equal(page.saved().sessionLength, 'snack');
+  for (const session of page.saved().sessions) {
+    const pairs = Object.values(ENGINE.pairGroups(session)).filter(g => g.length === 2);
+    assert(pairs.length >= 1 && pairs.length <= 2);
+  }
 });
 
 test('Phase 3 copy stays autonomy-supportive and keeps the liability sentence', () => {
@@ -1496,6 +1503,8 @@ test('docs: roadmap and ADR keep the engine as the owner of training decisions',
   assert(roadmap.includes('docs/adr/2026-12-25-engine-owns-training-decisions.md'));
   assert(roadmap.includes('experienced lifter who is getting older'));
   assert(roadmap.includes('without overexerting'));
+  assert(/snack/.test(roadmap) && /45 minutes/.test(roadmap) && /90 minutes/.test(roadmap), roadmap);
+  assert(!/kitchen-window|20-minute minimum/i.test(roadmap), roadmap);
 });
 
 test('health and maintenance programs keep failure off and stay deterministic', () => {
@@ -1509,6 +1518,573 @@ test('health and maintenance programs keep failure off and stay deterministic', 
       for (const ex of session.exercises) assert.notEqual(ex.rir, 0);
     }
   }
+});
+
+const HINGE_WITHOUT_RDL = /hip thrust|back extension|leg curl|deadlift|nordic curl|good morning/i;
+const BACK_OPTION_NAMES = ['Front plank', 'Side plank', 'Bird dog', 'Pallof press'];
+const SHOULDER_OPTION_NAMES = ['Band pull-apart', 'Band external rotation', 'Side-lying dumbbell external rotation', 'Prone Y-T-W', 'Wall slide', 'Push-up plus'];
+
+test('default generation never includes Romanian deadlift and still covers a hinge', () => {
+  eachSetting((s, id) => {
+    const program = generateProgram({ ...s, equipment: FULL });
+    const generated = allNames(program);
+    assert(!generated.includes('Romanian deadlift'), `${id} generated Romanian deadlift`);
+    assert(generated.some(n => HINGE_WITHOUT_RDL.test(n) && n !== 'Romanian deadlift'), `${id} lost hinge coverage: ${generated.join()}`);
+  });
+  const floor = generateProgram({ ...base, goal: 'maintain', equipment: FULL });
+  assert(!allNames(floor).includes('Romanian deadlift'), allNames(floor).join());
+  assert(allNames(floor).some(n => HINGE_WITHOUT_RDL.test(n)), allNames(floor).join());
+});
+
+test('weakness toggles default off and add brief 08 and 09 movement options when on', () => {
+  const off = generateProgram({ ...base, equipment: FULL });
+  const offNames = allNames(off);
+  for (const name of [...BACK_OPTION_NAMES, ...SHOULDER_OPTION_NAMES]) {
+    assert(!offNames.includes(name), `default generate inserted ${name}`);
+  }
+  assert.equal(off.lowerBackOptions, false);
+  assert.equal(off.shoulderOptions, false);
+
+  const back = generateProgram({ ...base, equipment: FULL, lowerBackOptions: true });
+  assert.equal(back.lowerBackOptions, true);
+  assert(allNames(back).some(n => BACK_OPTION_NAMES.includes(n)), allNames(back).join());
+  assert(!allNames(back).includes('Romanian deadlift'));
+
+  const shoulder = generateProgram({ ...base, equipment: FULL, shoulderOptions: true });
+  assert.equal(shoulder.shoulderOptions, true);
+  assert(allNames(shoulder).some(n => SHOULDER_OPTION_NAMES.includes(n)), allNames(shoulder).join());
+});
+
+test('session length snack builds one or two supersets; shorter and longer set 45 and 90', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack' });
+  assert.equal(snack.sessionLength, 'snack');
+  for (const session of snack.sessions) {
+    const groups = ENGINE.pairGroups(session);
+    const pairs = Object.values(groups).filter(g => g.length === 2);
+    assert(pairs.length >= 1 && pairs.length <= 2, `${session.name} has ${pairs.length} supersets`);
+    assert.equal(session.exercises.length, pairs.length * 2 + 1, names(session).join());
+    assert(session.exercises.some(e => e.pattern === 'core'), names(session).join());
+  }
+  assert(!noteTexts(snack).some(t => /has no .*core/.test(t)), noteTexts(snack).join('\n'));
+
+  const shorter = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
+  assert.equal(shorter.sessionLength, 'shorter');
+  assert.equal(shorter.minutesPerSession, 45);
+  assert(shorter.sessions.every(s => estimateSessionMinutes(s) <= 45));
+
+  const longer = generateProgram({ ...base, equipment: FULL, sessionLength: 'longer' });
+  assert.equal(longer.sessionLength, 'longer');
+  assert.equal(longer.minutesPerSession, 90);
+  assert(longer.sessions.every(s => estimateSessionMinutes(s) <= 90));
+});
+
+test('UI: one session-length control, weakness toggles off, no 20-minute or kitchen buttons', () => {
+  const pageHtml = read('index.html');
+  assert(!/id="preset-twenty"|id="preset-kitchen"|20-minute minimum|Kitchen-window/.test(pageHtml));
+  assert(!/id="set-minutes"/.test(pageHtml));
+  const page = openPage();
+  assert(page.control('input[name="sessionLength"][value="snack"]'), 'missing snack increment');
+  assert(page.control('input[name="sessionLength"][value="shorter"]'), 'missing shorter increment');
+  assert(page.control('input[name="sessionLength"][value="longer"]'), 'missing longer increment');
+  assert.equal(page.control('input[name="sessionLength"][value="shorter"]').checked, true);
+  assert.equal(page.control('#set-lower-back').checked, false);
+  assert.equal(page.control('#set-shoulder').checked, false);
+  page.generate();
+  const program = page.saved();
+  assert.equal(program.sessionLength, 'shorter');
+  assert.equal(program.minutesPerSession, 45);
+  assert.equal(program.lowerBackOptions, false);
+  assert.equal(program.shoulderOptions, false);
+  assert(!allNames(program).includes('Romanian deadlift'));
+});
+
+test('UI: turning weakness toggles on adds those movement options', () => {
+  const page = openPage();
+  page.control('#set-lower-back').checked = true;
+  page.control('#set-shoulder').checked = true;
+  page.generate();
+  const generated = allNames(page.saved());
+  assert(generated.some(n => BACK_OPTION_NAMES.includes(n)), generated.join());
+  assert(generated.some(n => SHOULDER_OPTION_NAMES.includes(n)), generated.join());
+});
+
+test('page copy keeps the liability sentence and drops long evidence dumps from settings hints', () => {
+  const pageHtml = read('index.html');
+  assert(pageHtml.includes(LIABILITY));
+  assert(!/Halperin 2021/.test(pageHtml));
+  assert(!/brief 07 rule 3 makes the higher floor/.test(pageHtml));
+  assert(!/Romanian deadlift/i.test(pageHtml) || /left out|leave .* out/i.test(pageHtml));
+});
+
+test('snack sessions include a core movement and audit does not say the session has no core', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack' });
+  for (const session of snack.sessions) {
+    assert(session.exercises.some(e => e.pattern === 'core'), `${session.name}: ${names(session).join()}`);
+    const pairs = Object.values(ENGINE.pairGroups(session)).filter(g => g.length === 2);
+    assert(pairs.length >= 1 && pairs.length <= 2, `${session.name} has ${pairs.length} supersets`);
+  }
+  assert(!noteTexts(snack).some(t => /has no .*core/.test(t)), noteTexts(snack).join('\n'));
+});
+
+test('default 3-session hypertrophy and health snack omit growth-band flags', () => {
+  for (const goal of ['hypertrophy', 'health']) {
+    const snack = generateProgram({ ...base, goal, equipment: FULL, sessionLength: 'snack' });
+    const texts = noteTexts(snack);
+    assert(!texts.some(t => /below the productive band|below the evidence-based floor|0 sets per week/.test(t)), `${goal}: ${texts.join(' | ')}`);
+    assert(texts.some(t => /snack volume is intentionally low/i.test(t)), `${goal}: ${texts.join(' | ')}`);
+  }
+});
+
+test('default 3-session strength snack omits heavy-compound pair flags and still covers patterns', () => {
+  const snack = generateProgram({ ...base, goal: 'strength', equipment: FULL, sessionLength: 'snack' });
+  const texts = noteTexts(snack);
+  assert(!texts.some(t => /pairs two heavy compound lifts/.test(t)), texts.join(' | '));
+  for (const session of snack.sessions) {
+    assert.deepEqual(missingFrom(session), [], `${session.name}: ${names(session).join()}`);
+    const groups = ENGINE.pairGroups(session);
+    for (const id in groups) {
+      const pair = groups[id].map(i => session.exercises[i]);
+      assert(!(pair.length === 2 && pair.every(e => e.compound)), `${session.name} ${id} pairs compounds`);
+    }
+  }
+});
+
+test('snack programs do not emit the 2-session superset-cap note', () => {
+  for (const goal of ['hypertrophy', 'strength', 'health', 'maintain']) {
+    const snack = generateProgram({ ...base, goal, equipment: FULL, sessionLength: 'snack' });
+    const texts = noteTexts(snack);
+    assert(!texts.some(t => /sessions use supersets/.test(t)), `${goal}: ${texts.join(' | ')}`);
+  }
+});
+
+test('generated pair notes keep names and the minute estimate without trial copy', () => {
+  const page = openPage();
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
+  page.generate();
+  const text = page.text('program-area');
+  assert(/Superset A \(push \+ pull\)/.test(text), text);
+  assert(/min shorter than straight sets/.test(text), text);
+  assert(!/36%|matched-volume trials/i.test(text), text);
+  assert(!/36%|matched-volume trials/i.test(uiSrc), uiSrc.match(/36%|matched-volume trials/i));
+});
+
+test('add-exercise list omits Romanian deadlift', () => {
+  const page = openPage();
+  page.generate();
+  const options = page.addOptionNames();
+  assert(options.length > 0, 'add list rendered no options');
+  assert(!options.includes('Romanian deadlift'), options.join(', '));
+  assert(options.includes('Hip thrust'), options.join(', '));
+});
+
+test('snack weekly table shows set counts without below-band, growth-floor, or not-trained status', () => {
+  const page = openPage();
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
+  page.generate();
+  const table = page.text('program-area');
+  assert(/chest 6/.test(table), table);
+  assert(/shoulders 3/.test(table), table);
+  assert(/calves 0/.test(table), table);
+  assert(!/below productive band|below the growth floor|not trained/.test(table), table);
+});
+
+test('default 45-minute weekly table still flags muscles below the growth band', () => {
+  const page = openPage();
+  page.choose('goal', 'hypertrophy');
+  page.generate();
+  const table = page.text('program-area');
+  assert(/biceps 5\.5 below productive band 10-20/.test(table), table);
+  assert(/triceps 7\.5 below productive band 10-20/.test(table), table);
+  assert(/hamstrings 9\.5 below productive band 10-20/.test(table), table);
+  assert(/calves 3 below the growth floor of 4/.test(table), table);
+  assert(/core 4 below productive band 10-20/.test(table), table);
+});
+
+test('snack radio label keeps a short session and does not promise supersets', () => {
+  const pageHtml = read('index.html');
+  const label = (pageHtml.match(/value="snack"[^>]*>[^<]*/) || [''])[0];
+  assert(/Exercise snack/i.test(label), label);
+  assert(/short/i.test(label), label);
+  assert(!/superset/i.test(label), label);
+});
+
+test('snack plus reduced week or maintain keeps the floor path', () => {
+  const reduced = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack', availability: 'reduced', olderFloor: true });
+  assert.equal(reduced.sessions.length, 2, `reduced snack built ${reduced.sessions.length} sessions`);
+  const reducedPatterns = ENGINE.weeklyPatternTotals(reduced);
+  for (const p of ['push', 'pull', 'squat', 'hinge', 'core']) {
+    assert(reducedPatterns[p] <= 5, `${p} snack+reduced is ${reducedPatterns[p]}, still on the snack volume path`);
+  }
+  assert(!noteTexts(reduced).some(t => /6 sets this week is above the reduced-week floor/.test(t)), noteTexts(reduced).join(' | '));
+
+  const maintain = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionLength: 'snack' });
+  assert.equal(maintain.sessions.length, 2, `maintain snack built ${maintain.sessions.length} sessions`);
+  const totals = muscleSets(maintain.sessions);
+  assert((totals.hamstrings || 0) >= 2, `maintain snack hamstrings ${totals.hamstrings}`);
+  assert((totals.glutes || 0) >= 2, `maintain snack glutes ${totals.glutes}`);
+});
+
+test('snack generate places one enabled movement option from each toggle that is on', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack', lowerBackOptions: true, shoulderOptions: true });
+  const generated = allNames(snack);
+  assert(generated.some(n => BACK_OPTION_NAMES.includes(n)), generated.join());
+  assert(generated.some(n => SHOULDER_OPTION_NAMES.includes(n)), generated.join());
+});
+
+test('maintain floor layout keeps a hamstring-primary hinge so hamstrings reach the 2-set floor', () => {
+  for (const sessionsPerWeek of [1, 2, 3]) {
+    const program = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionsPerWeek, sessionLength: 'shorter' });
+    const totals = muscleSets(program.sessions);
+    const ham = totals.hamstrings || 0;
+    const glu = totals.glutes || 0;
+    assert.equal(program.sessions.length, sessionsPerWeek === 1 ? 1 : 2, `${sessionsPerWeek} requested built ${program.sessions.length}`);
+    assert(ham >= 2, `${sessionsPerWeek} sessions: hamstrings ${ham}`);
+    assert(glu >= 2, `${sessionsPerWeek} sessions: glutes ${glu}`);
+    assert(!noteTexts(program).some(t => /^Hamstrings: .*below the maintenance range/.test(t)), noteTexts(program).join(' | '));
+    assert(!noteTexts(program).some(t => /^Glutes: .*below the maintenance range/.test(t)), noteTexts(program).join(' | '));
+    assert(allNames(program).some(n => /deadlift|leg curl|nordic curl|good morning/i.test(n)), allNames(program).join());
+    assert(allNames(program).some(n => /hip thrust/i.test(n)), allNames(program).join());
+  }
+});
+
+test('bodyweight snack picks a hamstring hinge when one is in the library', () => {
+  const snack = generateProgram({ ...base, equipment: [], sessionLength: 'snack' });
+  const generated = allNames(snack);
+  assert(generated.some(n => /nordic curl/i.test(n)), generated.join());
+  const ham = muscleSets(snack.sessions).hamstrings || 0;
+  assert.equal(snack.sessions.length, 3);
+  assert.equal(ham, 6, `bodyweight snack hamstrings ${ham}: ${generated.join()}`);
+});
+
+test('snack plus maintain still runs maintenance muscle checks', () => {
+  const snackMaintain = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionLength: 'snack' });
+  const texts = noteTexts(snackMaintain);
+  const glu = muscleSets(snackMaintain.sessions).glutes || 0;
+  assert.equal(snackMaintain.sessions.length, 2);
+  assert(!texts.some(t => /snack volume is intentionally low/i.test(t)), texts.join(' | '));
+  assert(glu >= 2 || texts.some(t => /^Glutes: .*below the maintenance range/.test(t)), `glutes ${glu}: ${texts.join(' | ')}`);
+});
+
+test('snack plus maintain weekly table shows maintenance status, not blank snack cells', () => {
+  const page = openPage();
+  page.choose('goal', 'maintain');
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
+  page.generate();
+  const table = page.text('program-area');
+  const program = page.saved();
+  const glu = muscleSets(program.sessions).glutes || 0;
+  assert.equal(program.sessions.length, 2);
+  assert.equal(glu, 2.5, `snack+maintain table glutes ${glu}: ${table}`);
+  assert(/glutes 2\.5 inside maintenance range 2-6/.test(table), table);
+  assert(/hamstrings 2\.5 inside maintenance range 2-6/.test(table), table);
+});
+
+test('maintain and reduced floor paths add one enabled option from each toggle that is on', () => {
+  const cases = [
+    { goal: 'maintain', sessionLength: 'shorter' },
+    { goal: 'maintain', sessionLength: 'snack' },
+    { availability: 'reduced', sessionLength: 'snack' },
+    { availability: 'reduced', sessionLength: 'shorter' }
+  ];
+  for (const extra of cases) {
+    const off = generateProgram({ ...base, equipment: FULL, ...extra });
+    const on = generateProgram({ ...base, equipment: FULL, ...extra, lowerBackOptions: true, shoulderOptions: true });
+    const offNames = allNames(off);
+    const onNames = allNames(on);
+    assert.equal(on.sessions.length, 2, `${JSON.stringify(extra)} built ${on.sessions.length} sessions`);
+    assert(!offNames.some(n => BACK_OPTION_NAMES.includes(n) || SHOULDER_OPTION_NAMES.includes(n)), offNames.join());
+    assert(onNames.some(n => BACK_OPTION_NAMES.includes(n)), `${JSON.stringify(extra)}: ${onNames.join()}`);
+    assert(onNames.some(n => SHOULDER_OPTION_NAMES.includes(n)), `${JSON.stringify(extra)}: ${onNames.join()}`);
+    assert.notDeepEqual(onNames, offNames);
+  }
+});
+
+test('dumbbell-only maintain puts an owned hamstring hinge on the floor and flags hamstrings at 0', () => {
+  const program = generateProgram({ ...base, goal: 'maintain', equipment: ['dumbbell'], sessionLength: 'shorter' });
+  const generated = allNames(program);
+  const ham = muscleSets(program.sessions).hamstrings || 0;
+  assert.equal(program.sessions.length, 2);
+  assert(!generated.includes('Romanian deadlift'), generated.join());
+  assert(generated.some(n => /nordic curl/i.test(n)), generated.join());
+  assert(ham >= 2, `dumbbell maintain hamstrings ${ham}: ${generated.join()}`);
+  assert(!noteTexts(program).some(t => /^Hamstrings: 0 sets/.test(t)), noteTexts(program).join(' | '));
+
+  const blocked = generateProgram({ ...base, goal: 'maintain', equipment: ['dumbbell'], sessionLength: 'shorter', avoid: ['Nordic curl'] });
+  assert.equal(muscleSets(blocked.sessions).hamstrings || 0, 0);
+  const note = audit(blocked).find(n => n.level === 'flag' && n.text.startsWith('Hamstrings: 0 sets'));
+  assert(note, `missing maintain hamstrings zero-set note: ${noteTexts(blocked).join(' | ')}`);
+});
+
+test('hypertrophy snack why-copy is a short pattern-coverage session, not a 10-20 set target', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack' });
+  const why = whyThisProgram(snack).join('\n');
+  assert(/short pattern-coverage session/i.test(why), why);
+  assert(!/target 10-20 fractional weekly sets/.test(why), why);
+  const shorter = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
+  assert(/target 10-20 fractional weekly sets/.test(whyThisProgram(shorter).join('\n')));
+});
+
+test('dumbbell hypertrophy shorter and snack keep a hamstring hinge without Romanian deadlift', () => {
+  for (const sessionLength of ['shorter', 'snack']) {
+    const program = generateProgram({ ...base, equipment: ['dumbbell'], sessionLength });
+    const generated = allNames(program);
+    const ham = muscleSets(program.sessions).hamstrings || 0;
+    assert(!generated.includes('Romanian deadlift'), generated.join());
+    assert(ham > 0, `${sessionLength} dumbbell hamstrings ${ham}: ${generated.join()}`);
+    assert(generated.some(n => /nordic curl|good morning|leg curl|deadlift|hip thrust|back extension/i.test(n)), generated.join());
+  }
+});
+
+test('snack audit still flags hamstrings at 0 when no hamstring hinge is available', () => {
+  const snack = generateProgram({ ...base, equipment: ['dumbbell'], sessionLength: 'snack', avoid: ['Nordic curl'] });
+  assert.equal(muscleSets(snack.sessions).hamstrings || 0, 0);
+  const note = audit(snack).find(n => n.level === 'flag' && n.text.startsWith('Hamstrings: 0 sets'));
+  assert(note, `snack hid hamstrings 0: ${noteTexts(snack).join(' | ')}`);
+});
+
+test('dumbbell maintain reaches the 2-set glute floor without Romanian deadlift or hip thrust', () => {
+  const program = generateProgram({ ...base, goal: 'maintain', equipment: ['dumbbell'], sessionLength: 'shorter' });
+  const generated = allNames(program);
+  const glu = muscleSets(program.sessions).glutes || 0;
+  assert(!generated.includes('Romanian deadlift'), generated.join());
+  assert(!generated.includes('Hip thrust'), generated.join());
+  assert(glu >= 2, `dumbbell maintain glutes ${glu}: ${generated.join()}`);
+});
+
+test('maintain audit flags every 0-set muscle, including default calves', () => {
+  const program = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionLength: 'shorter' });
+  assert.equal(muscleSets(program.sessions).calves || 0, 0);
+  const notes = audit(program);
+  const calf = notes.find(n => n.level === 'flag' && n.text.startsWith('Calves: 0 sets'));
+  assert(calf, `maintain calves 0 was silent: ${noteTexts(program).join(' | ')}`);
+});
+
+test('reduced-week floor toggles add 1 set so pattern totals stay near the floor', () => {
+  const program = generateProgram({
+    ...base, equipment: FULL, sessionLength: 'snack', availability: 'reduced', olderFloor: true,
+    lowerBackOptions: true, shoulderOptions: true
+  });
+  const patterns = ENGINE.weeklyPatternTotals(program);
+  assert(patterns.pull <= 6, `reduced snack toggles pull ${patterns.pull}`);
+  assert(patterns.core <= 5, `reduced snack toggles core ${patterns.core}`);
+  const extras = program.sessions.flatMap(s => s.exercises).filter(e => BACK_OPTION_NAMES.includes(e.name) || SHOULDER_OPTION_NAMES.includes(e.name));
+  assert(extras.length > 0, allNames(program).join());
+  for (const ex of extras) assert.equal(ex.sets, 1, `${ex.name} used ${ex.sets} sets on a reduced week`);
+});
+
+test('priority cap applies only to the flagged muscle', () => {
+  const program = chestProgram(12, { priorityMuscle: 'chest' });
+  program.sessions.push({ name: 'Day back', exercises: [{
+    name: 'Chest-supported row', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 10, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }, {
+    name: 'Dumbbell row', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 10, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }, {
+    name: 'Band row', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 10, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }, {
+    name: 'Pull-up', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
+    sets: 9, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
+  }] });
+  const back = ENGINE.weeklyMuscleTotals(program).back;
+  assert.equal(back, 39);
+  const notes = audit(program).filter(n => /^Back: /.test(n.text));
+  assert(notes.some(n => n.level === 'flag' && /Above 30 sets|30-set data limit|soft cap of 20/.test(n.text)), notes.map(n => n.text).join(' | '));
+  const table = openPage(JSON.stringify(program)).text('program-area');
+  assert(/back 39 above the 30-set data limit/.test(table), table);
+});
+
+test('maintain and reduced weeks clamp to the brief 07 session floor and say so', () => {
+  for (const extra of [{ goal: 'maintain' }, { availability: 'reduced' }]) {
+    const program = generateProgram({ ...base, equipment: FULL, sessionsPerWeek: 6, sessionLength: 'shorter', ...extra });
+    assert.equal(program.sessions.length, 2, `${JSON.stringify(extra)} built ${program.sessions.length}`);
+    assert(noteTexts(program).some(t => /brief 07 session floor/i.test(t)), noteTexts(program).join(' | '));
+  }
+});
+
+test('generateProgram rejects an unknown goal on a direct engine call', () => {
+  assert.throws(() => generateProgram({ ...base, goal: 'power' }), /goal|hypertrophy|maintain/i);
+});
+
+test('generateProgram rejects missing or unknown experience and availability', () => {
+  const missingExperience = { ...base };
+  delete missingExperience.experience;
+  assert.throws(() => generateProgram(missingExperience), /experience|novice|experienced/i);
+  assert.throws(() => generateProgram({ ...base, experience: 'elite' }), /experience|novice|experienced/i);
+  const missingAvailability = { ...base };
+  delete missingAvailability.availability;
+  assert.throws(() => generateProgram(missingAvailability), /availability|normal|reduced/i);
+  assert.throws(() => generateProgram({ ...base, availability: 'vacation' }), /availability|normal|reduced/i);
+});
+
+test('generateProgram rejects missing or out-of-range sessionsPerWeek', () => {
+  const missing = { ...base };
+  delete missing.sessionsPerWeek;
+  assert.throws(() => generateProgram(missing), /sessionsPerWeek|1 to 6/i);
+  for (const value of [0, 7, 2.5, '3', null]) {
+    assert.throws(() => generateProgram({ ...base, sessionsPerWeek: value }), /sessionsPerWeek|1 to 6/i, String(value));
+  }
+  const program = generateProgram({ ...base, sessionsPerWeek: 3 });
+  assert.equal(program.sessions.length, 3);
+  assert.equal(ENGINE.programError(program), null);
+});
+
+test('generateProgram rejects settings that would emit a file import refuses', () => {
+  assert.throws(() => generateProgram(), /settings object/i);
+  assert.throws(() => generateProgram({ ...base, sessionLength: 'tiny' }), /sessionLength|snack, shorter or longer/i);
+  assert.throws(() => generateProgram({ ...base, name: 'N'.repeat(81) }), /name|80 characters/i);
+  assert.throws(() => generateProgram({ ...base, priorityMuscle: 'neck' }), /priorityMuscle|muscle name/i);
+  assert.throws(() => generateProgram({ ...base, equipment: 'barbell' }), /equipment|list of names/i);
+  assert.throws(() => generateProgram({ ...base, avoid: 'squat' }), /avoid|list of names/i);
+  const program = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
+  assert.equal(ENGINE.programError(program), null);
+});
+
+test('fromLibrary throws Unknown exercise id for an unknown id', () => {
+  assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
+});
+
+test('progression names a missing load step when a load is stored', () => {
+  const before = liftProgram({ load: 60, lastReps: [10, 10, 10], lastRir: 1, lastLoad: 60 });
+  delete before.sessions[0].exercises[0].loadStep;
+  const after = ENGINE.applyProgression(before);
+  const row = after.progressionLog.find(r => r.field === 'load');
+  assert(row, JSON.stringify(after.progressionLog));
+  assert(/load step is missing/i.test(row.reason), row.reason);
+  assert(!/no load is stored/i.test(row.reason), row.reason);
+});
+
+test('generateProgram stores numeric minutes so the file re-imports', () => {
+  const program = generateProgram({ ...base, equipment: FULL, minutesPerSession: '45' });
+  assert.equal(typeof program.minutesPerSession, 'number');
+  assert.equal(program.minutesPerSession, 45);
+  assert.equal(ENGINE.programError(program), null);
+});
+
+test('programError caps sessions at 6 and names at 80', () => {
+  const good = chestProgram(12, {});
+  const tooMany = structuredClone(good);
+  tooMany.sessions = Array.from({ length: 7 }, (_, i) => ({ ...good.sessions[0], name: `Day ${i + 1}` }));
+  assert.match(String(ENGINE.programError(tooMany)), /sessions/);
+  const longName = structuredClone(good);
+  longName.name = 'N'.repeat(81);
+  assert.match(String(ENGINE.programError(longName)), /name/);
+  const longSession = structuredClone(good);
+  longSession.sessions[0].name = 'S'.repeat(81);
+  assert.match(String(ENGINE.programError(longSession)), /name/);
+  const longEx = structuredClone(good);
+  longEx.sessions[0].exercises[0].name = 'E'.repeat(81);
+  assert.match(String(ENGINE.programError(longEx)), /name/);
+});
+
+test('programError rejects sessionsPerWeek outside 1 to 6 when the field is present', () => {
+  const good = chestProgram(12, {});
+  assert.equal(ENGINE.programError(good), null);
+  const omitted = structuredClone(good);
+  delete omitted.sessionsPerWeek;
+  assert.equal(ENGINE.programError(omitted), null);
+  for (const value of [0, 7, 99, 2.5, '3']) {
+    const copy = structuredClone(good);
+    copy.sessionsPerWeek = value;
+    assert.match(String(ENGINE.programError(copy)), /sessionsPerWeek/, String(value));
+  }
+});
+
+test('UI: corrupt localStorage JSON shows a message and generate asks before overwrite', () => {
+  let asked = 0;
+  const page = openPage('{not json', null, () => { asked += 1; return false; });
+  assert.match(page.text('import-msg') + page.text('generate-msg') + page.text('save-status'), /could not be opened|corrupt|JSON|saved in this browser/i);
+  page.generate();
+  assert.equal(asked, 1, 'generate overwrote corrupt storage without confirm');
+  assert.equal(page.store['hevy-routine-designer:program'], '{not json');
+});
+
+test('UI: custom-add names stop at 80 characters', () => {
+  assert(/custom-name-\$\{si\}[\s\S]{0,160}maxlength/.test(uiSrc) || /name\.slice\(0,\s*80\)/.test(uiSrc), 'custom add does not cap names at 80');
+});
+
+test('name fields wrap long labels', () => {
+  const css = read('style.css');
+  assert(/\.session-name[\s\S]{0,200}overflow-wrap:\s*anywhere/.test(css), css.match(/\.session-name[\s\S]{0,220}/));
+  assert(/\.ex-name[\s\S]{0,200}overflow-wrap:\s*anywhere/.test(css), css.match(/\.ex-name[\s\S]{0,220}/));
+});
+
+test('repeated session and exercise controls name the session or exercise', () => {
+  assert(/aria-label': `Session name, session \$\{si \+ 1\}`/.test(uiSrc) || /Session name, session /.test(uiSrc), 'session name label omits the session index');
+  assert(/aria-label': `Exercise name, \$\{ex\.name\}`/.test(uiSrc) || /Exercise name, \$\{ex\.name\}/.test(uiSrc), 'exercise name label omits the exercise name');
+  assert(/Move session up, session/.test(uiSrc) || /Move session \$\{si/.test(uiSrc), 'session move label omits the session index');
+  assert(/Move exercise up, \$\{ex\.name\}/.test(uiSrc) || /Move \$\{ex\.name\} up/.test(uiSrc), 'exercise move label omits the exercise name');
+});
+
+test('engine header and briefs 09/10 do not claim unshipped cap rules are live', () => {
+  const header = engineSrc.slice(0, 800);
+  assert(!/Every rule below is a decision rule taken verbatim/.test(header), header);
+  assert(!/No re-derivation, no policy changes/.test(header), header);
+  const brief09 = evidence('09-shoulder-strengthening-options.md');
+  const brief10 = evidence('10-back-strengthening-options.md');
+  assert(/not shipped/i.test(brief09), 'brief 09 still presents overhead caps as shipped');
+  assert(/not shipped/i.test(brief10), 'brief 10 still presents lumbar-axial caps as shipped');
+});
+
+test('docs match the live first-user defaults and Phase 4 designer', () => {
+  const pageHtml = read('index.html');
+  assert(/name="goal" value="health" checked/.test(pageHtml) || /value="maintain" checked/.test(pageHtml), pageHtml.match(/name="goal"[^>]*>/g));
+  assert(!/id="set-failure"[^>]*checked/.test(pageHtml));
+  const adr = read('..', 'docs', 'adr', '2026-12-25-engine-owns-training-decisions.md');
+  const roadmap = read('..', 'ROADMAP.md');
+  assert(/Phase 4/.test(adr) && /live/i.test(adr), adr);
+  assert(!/Phase 3 is live/.test(adr), adr);
+  assert(!/before any engine code ships/.test(roadmap), roadmap);
+  assert(/higher reduced-week floor is on/.test(roadmap) && /by default/.test(roadmap), roadmap);
+  const why = whyThisProgram(generateProgram({ ...base, equipment: FULL })).join('\n');
+  assert(!/RR 4\.76|\bMDT\b|walking|yoga|Pilates/i.test(why), why);
+});
+
+test('Pages config keeps /app/ and excludes tests, Python, fixtures and evidence briefs', () => {
+  const workflow = read('..', '.github', 'workflows', 'jekyll-gh-pages.yml');
+  const configPath = path.join(here, '..', '_config.yml');
+  const hasConfig = fs.existsSync(configPath);
+  const config = hasConfig ? fs.readFileSync(configPath, 'utf8') : '';
+  const publishesApp = /source:\s*\.\/app/.test(workflow);
+  assert(publishesApp || hasConfig, 'Pages still publishes the repo root with no Jekyll exclude');
+  if (hasConfig) {
+    assert(/exclude:/.test(config), config);
+    for (const needle of ['tests', 'docs/evidence', 'create_routine.py', 'mcp_server.py']) {
+      assert(config.includes(needle), `Jekyll exclude missing ${needle}`);
+    }
+  }
+  assert(/\/app/.test(workflow) || fs.existsSync(path.join(here, 'index.html')));
+});
+
+test('CI runs create_routine self-test and a 375px overflow check', () => {
+  const workflow = read('..', '.github', 'workflows', 'jekyll-gh-pages.yml');
+  assert(/create_routine\.py self-test/.test(workflow), workflow);
+  const critical = read('tests', 'e2e', 'critical.spec.js') + read('tests', 'e2e', 'qa-hrer2-library.spec.js');
+  assert(/375px[\s\S]{0,400}@critical|@critical[\s\S]{0,400}375/.test(critical) || /playwright\/cli\.js" test --config=app\/tests\/e2e\/playwright.config.js\s*$/.test(workflow), workflow);
+  const designer = read('tests', 'e2e', 'designer-corrections.spec.js');
+  const titles = designer.match(/^test\('[^']+'/gm) || [];
+  assert(titles.length >= 8, designer);
+  assert(titles.every(title => title.includes('@critical')), titles.join('\n'));
+});
+
+test('dumbbell-only and barbell-without-bench keep a chest press when Overhead press is owned', () => {
+  for (const equipment of [['dumbbell'], ['barbell'], ['barbell', 'dumbbell'], ['bands', 'dumbbell']]) {
+    for (const sessionLength of ['snack', 'shorter']) {
+      const program = generateProgram({ ...base, equipment, sessionLength });
+      const generated = allNames(program);
+      const chest = muscleSets(program.sessions).chest || 0;
+      assert(chest > 0, `${equipment.join('+')} ${sessionLength} chest ${chest}: ${generated.join()}`);
+      assert(generated.includes('Push-up'), `${equipment.join('+')} ${sessionLength} omitted Push-up: ${generated.join()}`);
+    }
+  }
+  const withBench = generateProgram({ ...base, equipment: ['dumbbell', 'bench'], sessionLength: 'shorter' });
+  assert((muscleSets(withBench.sessions).chest || 0) > 0, allNames(withBench).join());
+  assert(!allNames(withBench).includes('Push-up'), allNames(withBench).join());
+  assert(!allNames(generateProgram({ ...base, equipment: FULL })).includes('Push-up'));
 });
 
 let pass = 0;

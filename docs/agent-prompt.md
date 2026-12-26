@@ -20,7 +20,7 @@ Engine JSON is the program decision. If a weekly review names a gap, report the 
 
 ## Tools
 
-Call the MCP tools. The weekly review proposes a `hevy-routine-program/1` file. It does not POST a routine. Creating a Hevy routine still needs `create_routine` with `apply` true, or `python3 create_routine.py create --apply`.
+Call the MCP tools. The weekly review proposes a `hevy-routine-program/1` file. It does not POST a routine. Preview `create_routine` with `apply` omitted or false first. Creating a Hevy routine still needs `create_routine` with `apply` true, or `python3 create_routine.py create --apply`.
 
 `HEVY_API_KEY` stays in the environment. Do not ask the operator to paste the key into a tool argument.
 

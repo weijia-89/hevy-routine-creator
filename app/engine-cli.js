@@ -31,20 +31,25 @@ function requireGenerateProgram(input) {
   }
 }
 
+function requireProgram(args) {
+  const error = ENGINE.programError(args && args.program);
+  if (error) throw new Error(error);
+}
+
 const TOOLS = {
   generate_program: (args) => {
     const input = args || {};
     requireGenerateProgram(input);
     return ENGINE.generateProgram(input);
   },
-  audit_program: (args) => ENGINE.audit(args.program),
-  why_this_program: (args) => ENGINE.whyThisProgram(args.program),
-  apply_progression: (args) => ENGINE.applyProgression(args.program),
-  apply_recovery_week: (args) => ENGINE.applyRecoveryWeek(args.program),
-  apply_fatigue_ease: (args) => ENGINE.applyFatigueEase(args.program),
-  apply_two_session_drop: (args) => ENGINE.applyTwoSessionDrop(args.program),
-  apply_missed_week: (args) => ENGINE.applyMissedWeek(args.program, args.weeksOff),
-  adherence_summary: (args) => ENGINE.adherenceSummary(args.adherence, args.program)
+  audit_program: (args) => { requireProgram(args); return ENGINE.audit(args.program); },
+  why_this_program: (args) => { requireProgram(args); return ENGINE.whyThisProgram(args.program); },
+  apply_progression: (args) => { requireProgram(args); return ENGINE.applyProgression(args.program); },
+  apply_recovery_week: (args) => { requireProgram(args); return ENGINE.applyRecoveryWeek(args.program); },
+  apply_fatigue_ease: (args) => { requireProgram(args); return ENGINE.applyFatigueEase(args.program); },
+  apply_two_session_drop: (args) => { requireProgram(args); return ENGINE.applyTwoSessionDrop(args.program); },
+  apply_missed_week: (args) => { requireProgram(args); return ENGINE.applyMissedWeek(args.program, args.weeksOff); },
+  adherence_summary: (args) => { requireProgram(args); return ENGINE.adherenceSummary(args.adherence, args.program); }
 };
 
 function readStdin() {

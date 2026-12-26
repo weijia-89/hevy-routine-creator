@@ -17,7 +17,7 @@
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; overflow-x: hidden; }
 
 body {
   margin: 0;
@@ -25,6 +25,7 @@ body {
   color: var(--text);
   font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
+  overflow-x: hidden;
 }
 
 h1, h2, h3, legend {
@@ -123,8 +124,8 @@ select {
   max-width: 100%;
 }
 
-input[type="number"] { width: 5rem; }
-input.rep-list { width: 8rem; }
+input[type="number"] { width: 5rem; max-width: 100%; min-width: 0; }
+input.rep-list { width: 100%; max-width: 100%; min-width: 0; }
 #set-name { width: 18rem; max-width: 100%; display: block; margin: 0.25rem 0 0.5rem; }
 #set-sessions, #set-priority { display: block; margin: 0.25rem 0 0.5rem; }
 
@@ -209,6 +210,8 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   border-radius: 6px;
   margin: 0 0 1.25rem;
   padding: 1rem 1.25rem;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .session-head {
@@ -228,7 +231,9 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   border-color: transparent;
   padding: 0.2rem 0.35rem;
   width: 100%;
-  max-width: 22rem;
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .session-name:hover, .session-name:focus { border-color: var(--border-strong); }
@@ -242,6 +247,8 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
 .ex {
   border-top: 1px solid var(--border);
   padding: 0.75rem 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .ex-top {
@@ -259,15 +266,35 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   border-color: transparent;
   padding: 0.2rem 0.35rem;
   flex: 1 1 14rem;
-  max-width: 26rem;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .ex-name:hover, .ex-name:focus { border-color: var(--border-strong); }
 
 .ex-fields {
   display: grid;
-  grid-template-columns: repeat(8, minmax(6.5rem, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 0.6rem 0.75rem;
+  min-width: 0;
+}
+
+.ex-fields .field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pattern-readout {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.95rem;
+  color: var(--text);
 }
 
 .field label {
@@ -277,11 +304,13 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   text-transform: uppercase;
   color: var(--text-muted);
   margin-bottom: 0.2rem;
+  min-height: 2.4em;
 }
 
 .field select, .field input {
   width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .field-hint { grid-column: 1 / -1; }
@@ -307,15 +336,17 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   padding: 0.75rem 1rem;
   margin-top: 0.5rem;
   display: grid;
-  grid-template-columns: repeat(4, minmax(8rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.75rem;
   align-items: end;
   max-width: 52rem;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .add-ex-form .btn { grid-column: 1 / -1; justify-self: start; }
 .add-ex-form[hidden] { display: none; }
-.custom-ex { display: grid; gap: 0.75rem; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(8rem, 1fr)); }
+.custom-ex { display: grid; gap: 0.75rem; grid-column: 1 / -1; grid-template-columns: repeat(4, minmax(0, 1fr)); min-width: 0; }
 .custom-ex[hidden] { display: none; }
 
 /* Summary table ------------------------------------------------------------------ */
@@ -390,14 +421,14 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
 /* Small screens ------------------------------------------------------------- */
 
 @media (max-width: 60rem) {
-  .ex-fields { grid-template-columns: repeat(4, minmax(6.5rem, 1fr)); }
-  .add-ex-form, .custom-ex { grid-template-columns: repeat(2, minmax(8rem, 1fr)); }
+  .ex-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .add-ex-form, .custom-ex { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 30rem) {
   h1 { font-size: 1.45rem; }
-  .ex-fields { grid-template-columns: repeat(2, 1fr); }
-  .add-ex-form, .custom-ex { grid-template-columns: 1fr; }
+  .ex-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .add-ex-form, .custom-ex { grid-template-columns: minmax(0, 1fr); }
   .session { padding: 0.85rem 0.9rem; }
   main, .site-header, .site-footer { padding-left: 1rem; padding-right: 1rem; }
 }
