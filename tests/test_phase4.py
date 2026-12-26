@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -733,6 +733,44 @@ class HevyWorkoutsTests(unittest.TestCase):
         finally:
             os.unlink(path)
         self.assertEqual(code, 1)
+
+    def _write_mutated_program(self, mutate):
+        program = load_json(PROGRAM_PATH)
+        mutate(program)
+        handle = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        json.dump(program, handle)
+        handle.close()
+        return handle.name
+
+    def test_program_engine_rejects_never_reach_hevy(self):
+        import create_routine
+
+        def rdl(program):
+            exercise = program["sessions"][0]["exercises"][0]
+            exercise["name"] = "Romanian deadlift"
+            exercise["pattern"] = "hinge"
+            exercise["muscle"] = "hamstrings"
+
+        def rir_zero(program):
+            program["failureOptIn"] = False
+            program["sessions"][0]["exercises"][0]["rir"] = 0
+
+        for label, mutate, needle in (
+            ("rdl", rdl, "Romanian deadlift"),
+            ("rir0", rir_zero, "rir"),
+        ):
+            path = self._write_mutated_program(mutate)
+            try:
+                with mock.patch.object(create_routine, "_get_api_key", side_effect=AssertionError("key read")):
+                    with mock.patch.object(create_routine, "api_request", side_effect=AssertionError("Hevy GET")):
+                        err = io.StringIO()
+                        with redirect_stdout(io.StringIO()):
+                            with redirect_stderr(err):
+                                code = create_routine.cmd_create_program(path, False, {})
+            finally:
+                os.unlink(path)
+            self.assertEqual(code, 1, label)
+            self.assertIn(needle.lower(), err.getvalue().lower(), label)
 
 
 class McpServerTests(unittest.TestCase):
