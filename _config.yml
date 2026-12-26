@@ -8,3 +8,4 @@ exclude:
   - weekly_review.py
   - __pycache__
   - localonly
+  - .github

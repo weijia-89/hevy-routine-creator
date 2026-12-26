@@ -2160,6 +2160,25 @@ test('Pages config keeps /app/ and excludes tests, Python, fixtures and evidence
   assert(/\/app/.test(workflow) || fs.existsSync(path.join(here, 'index.html')));
 });
 
+test('CodeQL scans JavaScript, Python, and Actions on main with least privilege', () => {
+  const workflow = read('..', '.github', 'workflows', 'codeql.yml');
+  const config = read('..', '.github', 'codeql', 'codeql-config.yml');
+  assert(/branches:\s*\[main\]/.test(workflow) || /branches:\s*\n\s*-\s*main/.test(workflow), workflow);
+  assert(/pull_request:/.test(workflow), workflow);
+  assert(/schedule:/.test(workflow), workflow);
+  assert(/javascript-typescript/.test(workflow), workflow);
+  assert(/\bpython\b/.test(workflow), workflow);
+  assert(/\bactions\b/.test(workflow), workflow);
+  assert(/security-events:\s*write/.test(workflow), workflow);
+  assert(/contents:\s*read/.test(workflow), workflow);
+  assert(!/pages:\s*write/.test(workflow), workflow);
+  assert(!/id-token:\s*write/.test(workflow), workflow);
+  assert(/security-and-quality/.test(config), config);
+  assert(/github\/codeql-action\/init@[0-9a-f]{40}/.test(workflow), workflow);
+  assert(/github\/codeql-action\/analyze@[0-9a-f]{40}/.test(workflow), workflow);
+  assert(/actions\/checkout@[0-9a-f]{40}/.test(workflow), workflow);
+});
+
 test('CI runs create_routine self-test and a 375px overflow check', () => {
   const workflow = read('..', '.github', 'workflows', 'jekyll-gh-pages.yml');
   assert(/create_routine\.py self-test/.test(workflow), workflow);

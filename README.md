@@ -92,6 +92,8 @@ with a keyword. Then map the exercise with `--override`.
 - Errors from 401 and 403 do not echo request headers.
 - The script creates new routines only. It never updates or deletes
   existing routines.
+- CodeQL scans JavaScript, Python, and GitHub Actions on `main`, on pull
+  requests, and weekly. Results appear under Security and quality.
 
 ## Customizing the routine
 

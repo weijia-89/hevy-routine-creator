@@ -1,0 +1,8 @@
+name: hevy-routine-creator
+
+queries:
+  - uses: security-and-quality
+
+paths-ignore:
+  - docs/evidence
+  - '**/*.md'
