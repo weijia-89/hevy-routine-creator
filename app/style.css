@@ -297,6 +297,20 @@ fieldset > label[for] { font-size: 0.9rem; color: var(--text-muted); }
   color: var(--text);
 }
 
+.ex-progress {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.ex-progress summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 500;
+  padding: 0.25rem 0;
+}
+
+.ex-progress .ex-fields { margin-top: 0.5rem; }
+
 .field label {
   display: block;
   font-size: 0.78rem;

@@ -250,7 +250,7 @@ test('a 375px viewport has no horizontal overflow after generate @critical', asy
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
   expect(overflow).toBeFalsy();
   await expect(page.getByRole('group', { name: 'Avoid' })).toContainText(LIABILITY);
-  await page.locator('.session').first().locator('summary').focus();
+  await page.locator('.session').first().getByText('Add exercise').focus();
   await page.keyboard.press('Space');
   await expect(page.locator('.session').first().locator('.add-ex-form select').first()).toBeVisible();
 });

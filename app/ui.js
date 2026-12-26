@@ -396,8 +396,15 @@
       pairOptions.push(h('option', { value: id, selected: ex.pair === id }, `Group ${id}`));
     }
     const patternText = h('p', { class: 'pattern-readout', 'aria-label': 'Movement pattern' }, ex.pattern);
-    const muscleSel = h('select', { 'data-path': `${p}.muscle`, 'aria-label': 'Primary muscle' },
-      MUSCLES.map(m => h('option', { value: m, selected: ex.muscle === m }, m)));
+    const muscleText = h('p', { class: 'pattern-readout', 'aria-label': 'Primary muscle' }, ex.muscle);
+    const lib = EXERCISE_LIBRARY.find(entry => entry.name === ex.name);
+    const unitControl = lib
+      ? h('p', { class: 'pattern-readout', 'aria-label': 'Rep unit' }, ex.unit === 'seconds' ? 'seconds' : 'reps')
+      : h('select', { 'data-path': `${p}.unit`, 'aria-label': 'Rep unit' },
+        h('option', { value: 'reps', selected: ex.unit !== 'seconds' }, 'reps'),
+        h('option', { value: 'seconds', selected: ex.unit === 'seconds' }, 'seconds'));
+    const progressOpen = ['load', 'loadStep', 'lastReps', 'lastRir', 'lastLoad', 'prevReps', 'prevLoad', 'nextReps']
+      .some(key => ex[key] != null && ex[key] !== '');
 
     return h('div', { class: 'ex' },
       h('div', { class: 'ex-top' },
@@ -408,23 +415,24 @@
           h('button', { type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-exercise', 'data-si': si, 'data-ei': ei }, 'Remove'))),
       h('div', { class: 'ex-fields' },
         field('Pattern', patternText),
-        field('Muscle', muscleSel),
+        field('Muscle', muscleText),
         field('Sets', h('input', { type: 'number', min: 1, max: 10, value: ex.sets, 'data-path': `${p}.sets`, inputmode: 'numeric' })),
         field('Reps from', h('input', { type: 'number', min: 1, max: 600, value: ex.repMin, 'data-path': `${p}.repMin`, inputmode: 'numeric' })),
         field('Reps to', h('input', { type: 'number', min: 1, max: 600, value: ex.repMax, 'data-path': `${p}.repMax`, inputmode: 'numeric' })),
-        field('Unit', h('select', { 'data-path': `${p}.unit`, 'aria-label': 'Rep unit' },
-          h('option', { value: 'reps', selected: ex.unit !== 'seconds' }, 'reps'),
-          h('option', { value: 'seconds', selected: ex.unit === 'seconds' }, 'seconds'))),
+        field('Unit', unitControl),
         field('Effort (RIR)', h('select', { 'data-path': `${p}.rir`, 'aria-label': 'Effort, reps in reserve' }, rirOptions)),
         field('Superset', h('select', { 'data-path': `${p}.pair`, 'aria-label': 'Superset group' }, pairOptions)),
-        field('Load', h('input', { type: 'number', step: 'any', value: numValue(ex.load), 'data-path': `${p}.load`, 'aria-label': 'Load', inputmode: 'decimal' })),
-        field('Load step', h('input', { type: 'number', step: 'any', min: 0, value: numValue(ex.loadStep), 'data-path': `${p}.loadStep`, 'aria-label': 'Load step', inputmode: 'decimal' })),
-        field('Last reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.lastReps), 'data-path': `${p}.lastReps`, 'aria-label': 'Last reps' })),
-        field('Last RIR', h('input', { type: 'number', min: 0, max: 5, value: numValue(ex.lastRir), 'data-path': `${p}.lastRir`, 'aria-label': 'Last RIR', inputmode: 'numeric' })),
-        field('Last load', h('input', { type: 'number', step: 'any', value: numValue(ex.lastLoad), 'data-path': `${p}.lastLoad`, 'aria-label': 'Last load', inputmode: 'decimal' })),
-        field('Prev reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.prevReps), 'data-path': `${p}.prevReps`, 'aria-label': 'Previous reps' })),
-        field('Prev load', h('input', { type: 'number', step: 'any', value: numValue(ex.prevLoad), 'data-path': `${p}.prevLoad`, 'aria-label': 'Previous load', inputmode: 'decimal' })),
-        field('Next reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.nextReps), 'data-path': `${p}.nextReps`, 'aria-label': 'Next reps' }))));
+        h('details', { class: 'ex-progress', open: progressOpen },
+          h('summary', {}, 'Last session and load'),
+          h('div', { class: 'ex-fields' },
+            field('Load', h('input', { type: 'number', step: 'any', value: numValue(ex.load), 'data-path': `${p}.load`, 'aria-label': 'Load', inputmode: 'decimal' })),
+            field('Load step', h('input', { type: 'number', step: 'any', min: 0, value: numValue(ex.loadStep), 'data-path': `${p}.loadStep`, 'aria-label': 'Load step', inputmode: 'decimal' })),
+            field('Last reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.lastReps), 'data-path': `${p}.lastReps`, 'aria-label': 'Last reps' })),
+            field('Last RIR', h('input', { type: 'number', min: 0, max: 5, value: numValue(ex.lastRir), 'data-path': `${p}.lastRir`, 'aria-label': 'Last RIR', inputmode: 'numeric' })),
+            field('Last load', h('input', { type: 'number', step: 'any', value: numValue(ex.lastLoad), 'data-path': `${p}.lastLoad`, 'aria-label': 'Last load', inputmode: 'decimal' })),
+            field('Prev reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.prevReps), 'data-path': `${p}.prevReps`, 'aria-label': 'Previous reps' })),
+            field('Prev load', h('input', { type: 'number', step: 'any', value: numValue(ex.prevLoad), 'data-path': `${p}.prevLoad`, 'aria-label': 'Previous load', inputmode: 'decimal' })),
+            field('Next reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.nextReps), 'data-path': `${p}.nextReps`, 'aria-label': 'Next reps' }))))));
   }
 
   function renderSupersetLines(session) {

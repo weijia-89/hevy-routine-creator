@@ -1249,6 +1249,10 @@ function programError(data) {
       const ex = session.exercises[ei];
       error = fieldError(`${where}, exercise ${ei + 1}`, ex, EXERCISE_FIELDS);
       if (!error && ex.repMin > ex.repMax) error = `${where}, exercise ${ei + 1}: "repMax" must be at least "repMin".`;
+      const lib = !error && EXERCISE_LIBRARY.find(entry => entry.name === ex.name);
+      if (lib && (ex.pattern !== lib.pattern || ex.muscle !== lib.muscle)) {
+        error = `${where}, exercise ${ei + 1}: library exercise pattern and muscle must match the library.`;
+      }
     }
   }
   return error;

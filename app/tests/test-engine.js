@@ -1971,6 +1971,20 @@ test('fromLibrary throws Unknown exercise id for an unknown id', () => {
   assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
 });
 
+test('import rejects a library lift whose pattern or muscle does not match the library', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  assert.equal(ENGINE.programError(program), null);
+  const muscle = structuredClone(program);
+  const bench = muscle.sessions.flatMap(s => s.exercises).find(e => e.name === 'Barbell bench press');
+  assert(bench, 'generated program includes Barbell bench press');
+  bench.muscle = 'calves';
+  assert.match(String(ENGINE.programError(muscle)), /pattern|muscle|library/i);
+  const pattern = structuredClone(program);
+  const again = pattern.sessions.flatMap(s => s.exercises).find(e => e.name === 'Barbell bench press');
+  again.pattern = 'core';
+  assert.match(String(ENGINE.programError(pattern)), /pattern|muscle|library/i);
+});
+
 test('progression names a missing load step when a load is stored', () => {
   const before = liftProgram({ load: 60, lastReps: [10, 10, 10], lastRir: 1, lastLoad: 60 });
   delete before.sessions[0].exercises[0].loadStep;

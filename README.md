@@ -111,7 +111,7 @@ Live designer: https://weijia-89.github.io/hevy-routine-creator/app/
 
 Decision record: `docs/adr/2026-12-25-engine-owns-training-decisions.md`.
 
-The designer in `app/` can reorder sessions and exercises. Import is refused when the file is incomplete. The library includes brief 08–10 resistance options; the engine never assesses injuries. Apply progression uses last-session reps you enter; double progression adds reps, then load. Session marks, a forgiven streak, an if-then plan, and schedule-fit presets stay in the browser. Marks use a separate local record from the program file.
+The designer in `app/` can reorder sessions and exercises. Pattern and muscle stay read-only after a move is added. Library lifts also keep a read-only unit. Last-session and load fields stay folded until you open them. Import is refused when the file is incomplete, and a library lift whose pattern or muscle does not match the library is refused. The library includes brief 08–10 resistance options; the engine never assesses injuries. Apply progression uses last-session reps you enter; double progression adds reps, then load. Session marks, a forgiven streak, an if-then plan, and schedule-fit presets stay in the browser. Marks use a separate local record from the program file.
 
 ## Live agent
 
