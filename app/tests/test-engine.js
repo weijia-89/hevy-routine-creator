@@ -590,6 +590,41 @@ test('import rejects Romanian deadlift, empty sessions, and other unsafe edits',
   assert.equal(ENGINE.programError(lastRir), null);
 });
 
+test('import rejects an orphan pair letter and a three-exercise pair', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  assert.equal(ENGINE.programError(program), null);
+
+  const orphan = structuredClone(program);
+  orphan.sessions[0].exercises.forEach(ex => { ex.pair = null; });
+  orphan.sessions[0].exercises[0].pair = 'A';
+  assert.match(String(ENGINE.programError(orphan)), /pair|superset|two/i);
+
+  const triple = structuredClone(program);
+  assert(triple.sessions[0].exercises.length >= 3, 'need three exercises for a triple pair');
+  triple.sessions[0].exercises.forEach(ex => { ex.pair = null; });
+  triple.sessions[0].exercises[0].pair = 'A';
+  triple.sessions[0].exercises[1].pair = 'A';
+  triple.sessions[0].exercises[2].pair = 'A';
+  assert.match(String(ENGINE.programError(triple)), /pair|superset|two/i);
+
+  const paired = structuredClone(program);
+  paired.sessions[0].exercises.forEach(ex => { ex.pair = null; });
+  paired.sessions[0].exercises[0].pair = 'A';
+  paired.sessions[0].exercises[1].pair = 'A';
+  assert.equal(ENGINE.programError(paired), null);
+
+  const samePattern = structuredClone(paired);
+  samePattern.sessions[0].exercises[1].pattern = samePattern.sessions[0].exercises[0].pattern;
+  samePattern.sessions[0].exercises[1].muscle = samePattern.sessions[0].exercises[0].muscle;
+  samePattern.sessions[0].exercises[1].name = 'Custom same-pattern press';
+  assert.equal(ENGINE.programError(samePattern), null);
+  assert(noteTexts(samePattern).some(t => /agonist-antagonist|two push/i.test(t)), noteTexts(samePattern).join(' | '));
+
+  const lastRir = structuredClone(paired);
+  lastRir.sessions[0].exercises[0].lastRir = 0;
+  assert.equal(ENGINE.programError(lastRir), null);
+});
+
 // --- settings UI -------------------------------------------------------------
 
 test('UI: a stored program that fails the check is reported and kept, not overwritten', () => {
