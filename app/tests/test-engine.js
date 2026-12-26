@@ -400,7 +400,7 @@ function chestProgram(sets, overrides) {
       sets: Math.min(10, left), repMin: 10, repMax: 15, unit: 'reps', rir: 1, pair: null
     }] });
   }
-  return { ...base, format: 'hevy-routine-program/1', sessions, ...overrides };
+  return { ...base, format: 'hevy-routine-program/1', sessions, sessionsPerWeek: sessions.length, ...overrides };
 }
 
 test('a total above the band top gets one volume note, and the weekly table agrees', () => {
@@ -534,9 +534,60 @@ test('files from the live version and from b2c386f are accepted', () => {
     assert.equal(ENGINE.programError(stripped), null, `optional progression fields omitted ${id}`);
   });
   const edited = chestProgram(12, { failureOptIn: true, priorityMuscle: 'chest' });
-  Object.assign(edited.sessions[0].exercises[0], { name: ' ', unit: 'seconds', repMin: 600, repMax: 600, rir: 0, pair: 'C' });
-  edited.sessions[1].exercises = [];
+  Object.assign(edited.sessions[0].exercises[0], { name: ' ', unit: 'seconds', repMin: 600, repMax: 600, rir: 0 });
   assert.equal(ENGINE.programError(edited), null, 'edits the live version allows');
+});
+
+test('import rejects Romanian deadlift, empty sessions, and other unsafe edits', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  assert.equal(ENGINE.programError(program), null);
+
+  const rdl = structuredClone(program);
+  rdl.sessions[0].exercises[0] = ENGINE.fromLibrary('rdl', 'hypertrophy');
+  assert.match(String(ENGINE.programError(rdl)), /Romanian deadlift|left out/i);
+
+  const empty = structuredClone(program);
+  empty.sessions[0].exercises = [];
+  assert.match(String(ENGINE.programError(empty)), /exercise/i);
+
+  const rir = structuredClone(program);
+  rir.failureOptIn = false;
+  rir.sessions[0].exercises[0].rir = 0;
+  assert.match(String(ENGINE.programError(rir)), /rir|failure/i);
+  rir.failureOptIn = true;
+  assert.equal(ENGINE.programError(rir), null);
+
+  const minutes = structuredClone(program);
+  minutes.minutesPerSession = 0;
+  assert.match(String(ENGINE.programError(minutes)), /minutes/i);
+  minutes.minutesPerSession = -5;
+  assert.match(String(ENGINE.programError(minutes)), /minutes/i);
+  minutes.minutesPerSession = 9;
+  assert.match(String(ENGINE.programError(minutes)), /minutes/i);
+  minutes.minutesPerSession = 10;
+  assert.equal(ENGINE.programError(minutes), null);
+
+  const load = structuredClone(program);
+  load.sessions[0].exercises[0].load = -1;
+  assert.match(String(ENGINE.programError(load)), /load/i);
+  load.sessions[0].exercises[0].load = 0;
+  assert.equal(ENGINE.programError(load), null);
+
+  const dupEq = structuredClone(program);
+  dupEq.equipment = ['barbell', 'barbell'];
+  assert.match(String(ENGINE.programError(dupEq)), /equipment/i);
+
+  const dupEx = structuredClone(program);
+  dupEx.sessions[0].exercises.push(structuredClone(dupEx.sessions[0].exercises[0]));
+  assert.match(String(ENGINE.programError(dupEx)), /duplicate|same name/i);
+
+  const mismatch = structuredClone(program);
+  mismatch.sessionsPerWeek = program.sessions.length === 6 ? 1 : program.sessions.length + 1;
+  assert.match(String(ENGINE.programError(mismatch)), /sessionsPerWeek|sessions/i);
+
+  const lastRir = structuredClone(program);
+  lastRir.sessions[0].exercises[0].lastRir = 0;
+  assert.equal(ENGINE.programError(lastRir), null);
 });
 
 // --- settings UI -------------------------------------------------------------
@@ -943,6 +994,7 @@ test('docs: every named industry tie carries a source URL, an access date and on
 function liftProgram(exOverrides, programOverrides) {
   return {
     ...base, format: 'hevy-routine-program/1', scheme: 'double-progression', progressionLog: [],
+    sessionsPerWeek: 1,
     sessions: [{
       name: 'Day A',
       exercises: [Object.assign({
@@ -1890,6 +1942,7 @@ test('priority cap applies only to the flagged muscle', () => {
     name: 'Pull-up', pattern: 'pull', muscle: 'back', synergists: [], compound: true,
     sets: 9, repMin: 8, repMax: 12, unit: 'reps', rir: 1, pair: null
   }] });
+  program.sessionsPerWeek = program.sessions.length;
   const back = ENGINE.weeklyMuscleTotals(program).back;
   assert.equal(back, 39);
   const notes = audit(program).filter(n => /^Back: /.test(n.text));
@@ -2016,6 +2069,16 @@ test('programError caps sessions at 6 and names at 80', () => {
   const longEx = structuredClone(good);
   longEx.sessions[0].exercises[0].name = 'E'.repeat(81);
   assert.match(String(ENGINE.programError(longEx)), /name/);
+});
+
+test('UI: import defaults omitted olderFloor to true and keeps an explicit false', () => {
+  const omitted = generateProgram({ ...base, equipment: FULL });
+  delete omitted.olderFloor;
+  const page = openPage(JSON.stringify(omitted));
+  assert.equal(JSON.parse(page.store['hevy-routine-designer:program']).olderFloor, true);
+  const explicit = generateProgram({ ...base, equipment: FULL, olderFloor: false });
+  const pageFalse = openPage(JSON.stringify(explicit));
+  assert.equal(JSON.parse(pageFalse.store['hevy-routine-designer:program']).olderFloor, false);
 });
 
 test('programError rejects sessionsPerWeek outside 1 to 6 when the field is present', () => {

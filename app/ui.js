@@ -615,6 +615,7 @@
       }
       ignoreInput = true;
       program = data;
+      if (program.olderFloor == null) program.olderFloor = true;
       bindAdherenceToProgram();
       msg.textContent = '';
       syncSettingsForm();
@@ -800,11 +801,14 @@
       if (window.confirm('Remove this session and its exercises?')) {
         dropTrimsForSession(+btn.getAttribute('data-si'));
         program.sessions.splice(+btn.getAttribute('data-si'), 1);
+        program.sessionsPerWeek = program.sessions.length;
         render();
       }
     } else if (action === 'remove-exercise') {
+      const session = program.sessions[+btn.getAttribute('data-si')];
+      if (session.exercises.length === 1) { window.confirm('A session needs at least one exercise. Remove the session instead if you want to drop it.'); return; }
       dropTrimsForSession(+btn.getAttribute('data-si'));
-      program.sessions[+btn.getAttribute('data-si')].exercises.splice(+btn.getAttribute('data-ei'), 1);
+      session.exercises.splice(+btn.getAttribute('data-ei'), 1);
       render();
     } else if (action === 'move-up' || action === 'move-down') {
       const dir = action === 'move-up' ? -1 : 1;
@@ -823,7 +827,11 @@
     const data = stored && JSON.parse(stored);
     const error = data && ENGINE.programError(data);
     if (error) document.getElementById('import-msg').textContent = `The program saved in this browser could not be opened. ${error} It stays saved until you generate or import another.`;
-    else if (data) { program = data; syncSettingsForm(); }
+    else if (data) {
+      program = data;
+      if (program.olderFloor == null) { program.olderFloor = true; saveLocal(); }
+      syncSettingsForm();
+    }
   } catch (e) {
     storedCorrupt = true;
     document.getElementById('import-msg').textContent = 'The program saved in this browser could not be opened. The saved JSON is corrupt. It stays saved until you generate or import another.';
