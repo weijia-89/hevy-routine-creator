@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
 });
 
-test('pattern is read-only text after generate and after a library add', async ({ page }) => {
+test('pattern is read-only text after generate and after a library add @critical', async ({ page }) => {
   await generate(page);
   await expect(page.locator('.ex select[aria-label="Movement pattern"]')).toHaveCount(0);
   const pattern = page.locator('.ex').first().locator('[aria-label="Movement pattern"]');
@@ -34,7 +34,7 @@ test('pattern is read-only text after generate and after a library add', async (
   await expect(added.locator('[aria-label="Movement pattern"]')).toHaveText('hinge');
 });
 
-test('custom exercise still asks for a pattern at add time, then shows it read-only', async ({ page }) => {
+test('custom exercise still asks for a pattern at add time, then shows it read-only @critical', async ({ page }) => {
   await generate(page);
   const session = page.locator('.session').first();
   await session.getByText('Add exercise').click();
@@ -48,7 +48,7 @@ test('custom exercise still asks for a pattern at add time, then shows it read-o
   await expect(added.locator('[aria-label="Movement pattern"]')).toHaveText('core');
 });
 
-test('default generate leaves Romanian deadlift out and still covers hinge', async ({ page }) => {
+test('default generate leaves Romanian deadlift out and still covers hinge @critical', async ({ page }) => {
   await generate(page);
   const names = await exerciseNames(page);
   expect(names).not.toContain('Romanian deadlift');
@@ -57,7 +57,7 @@ test('default generate leaves Romanian deadlift out and still covers hinge', asy
   await expect(page.locator('body')).toContainText(LIABILITY);
 });
 
-test('add-exercise list omits Romanian deadlift', async ({ page }) => {
+test('add-exercise list omits Romanian deadlift @critical', async ({ page }) => {
   await generate(page);
   const session = page.locator('.session').first();
   await session.getByText('Add exercise').click();
@@ -66,7 +66,7 @@ test('add-exercise list omits Romanian deadlift', async ({ page }) => {
   expect(options).toContain('Hip thrust');
 });
 
-test('weakness toggles are off by default and add movement options when on', async ({ page }) => {
+test('weakness toggles are off by default and add movement options when on @critical', async ({ page }) => {
   const back = page.locator('#set-lower-back');
   const shoulder = page.locator('#set-shoulder');
   await expect(back).not.toBeChecked();
@@ -87,7 +87,7 @@ test('weakness toggles are off by default and add movement options when on', asy
   expect(names.some(name => SHOULDER_OPTIONS.includes(name))).toBeTruthy();
 });
 
-test('one session-length control offers snack, 45 minutes and 90 minutes', async ({ page }) => {
+test('one session-length control offers snack, 45 minutes and 90 minutes @critical', async ({ page }) => {
   await expect(page.locator('#preset-twenty')).toHaveCount(0);
   await expect(page.locator('#preset-kitchen')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '20-minute minimum' })).toHaveCount(0);
@@ -153,10 +153,10 @@ async function assertControlsInsideCards(page, width) {
   }
 }
 
-test('exercise-card controls stay inside the card at 1280', async ({ page }) => {
+test('exercise-card controls stay inside the card at 1280 @critical', async ({ page }) => {
   await assertControlsInsideCards(page, 1280);
 });
 
-test('exercise-card controls stay inside the card at 375', async ({ page }) => {
+test('exercise-card controls stay inside the card at 375 @critical', async ({ page }) => {
   await assertControlsInsideCards(page, 375);
 });

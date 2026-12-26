@@ -565,7 +565,7 @@ test('UI: page defaults own all equipment, set a 45-minute shorter workout and a
   assert.equal(program.sessionLength, 'shorter');
   assert.equal(program.minutesPerSession, 45);
   assert(program.sessions.every(s => estimateSessionMinutes(s) <= 45));
-  assert.equal(program.olderFloor, true, 'the higher reduced-week floor is not on by default');
+  assert.equal(program.olderFloor, true, 'the higher reduced-week floor is on by default');
 });
 
 test('UI: equipment, avoid and session length reach the generator and the notes', () => {
@@ -1910,6 +1910,17 @@ test('generateProgram rejects an unknown goal on a direct engine call', () => {
   assert.throws(() => generateProgram({ ...base, goal: 'power' }), /goal|hypertrophy|maintain/i);
 });
 
+test('generateProgram rejects missing or unknown experience and availability', () => {
+  const missingExperience = { ...base };
+  delete missingExperience.experience;
+  assert.throws(() => generateProgram(missingExperience), /experience|novice|experienced/i);
+  assert.throws(() => generateProgram({ ...base, experience: 'elite' }), /experience|novice|experienced/i);
+  const missingAvailability = { ...base };
+  delete missingAvailability.availability;
+  assert.throws(() => generateProgram(missingAvailability), /availability|normal|reduced/i);
+  assert.throws(() => generateProgram({ ...base, availability: 'vacation' }), /availability|normal|reduced/i);
+});
+
 test('fromLibrary throws Unknown exercise id for an unknown id', () => {
   assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
 });
@@ -1945,6 +1956,19 @@ test('programError caps sessions at 6 and names at 80', () => {
   const longEx = structuredClone(good);
   longEx.sessions[0].exercises[0].name = 'E'.repeat(81);
   assert.match(String(ENGINE.programError(longEx)), /name/);
+});
+
+test('programError rejects sessionsPerWeek outside 1 to 6 when the field is present', () => {
+  const good = chestProgram(12, {});
+  assert.equal(ENGINE.programError(good), null);
+  const omitted = structuredClone(good);
+  delete omitted.sessionsPerWeek;
+  assert.equal(ENGINE.programError(omitted), null);
+  for (const value of [0, 7, 99, 2.5, '3']) {
+    const copy = structuredClone(good);
+    copy.sessionsPerWeek = value;
+    assert.match(String(ENGINE.programError(copy)), /sessionsPerWeek/, String(value));
+  }
 });
 
 test('UI: corrupt localStorage JSON shows a message and generate asks before overwrite', () => {
@@ -2017,6 +2041,22 @@ test('CI runs create_routine self-test and a 375px overflow check', () => {
   assert(/create_routine\.py self-test/.test(workflow), workflow);
   const critical = read('tests', 'e2e', 'critical.spec.js') + read('tests', 'e2e', 'qa-hrer2-library.spec.js');
   assert(/375px[\s\S]{0,400}@critical|@critical[\s\S]{0,400}375/.test(critical) || /playwright\/cli\.js" test --config=app\/tests\/e2e\/playwright.config.js\s*$/.test(workflow), workflow);
+});
+
+test('dumbbell-only and barbell-without-bench keep a chest press when Overhead press is owned', () => {
+  for (const equipment of [['dumbbell'], ['barbell'], ['barbell', 'dumbbell'], ['bands', 'dumbbell']]) {
+    for (const sessionLength of ['snack', 'shorter']) {
+      const program = generateProgram({ ...base, equipment, sessionLength });
+      const generated = allNames(program);
+      const chest = muscleSets(program.sessions).chest || 0;
+      assert(chest > 0, `${equipment.join('+')} ${sessionLength} chest ${chest}: ${generated.join()}`);
+      assert(generated.includes('Push-up'), `${equipment.join('+')} ${sessionLength} omitted Push-up: ${generated.join()}`);
+    }
+  }
+  const withBench = generateProgram({ ...base, equipment: ['dumbbell', 'bench'], sessionLength: 'shorter' });
+  assert((muscleSets(withBench.sessions).chest || 0) > 0, allNames(withBench).join());
+  assert(!allNames(withBench).includes('Push-up'), allNames(withBench).join());
+  assert(!allNames(generateProgram({ ...base, equipment: FULL })).includes('Push-up'));
 });
 
 let pass = 0;

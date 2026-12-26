@@ -1296,6 +1296,47 @@ class DesignerPassFixTests(unittest.TestCase):
                     create_routine.api_request("POST", "/v1/routines", "k", body={"routine": {}})
         self.assertEqual(calls["n"], 1)
 
+    def test_post_routines_does_not_retry_http_429(self):
+        import create_routine
+        import urllib.error
+
+        calls = {"n": 0}
+
+        def boom(*_args, **_kwargs):
+            calls["n"] += 1
+            raise urllib.error.HTTPError("https://api.hevyapp.com/v1/routines", 429, "no", hdrs={}, fp=io.BytesIO(b"{}"))
+
+        with mock.patch.object(create_routine.urllib.request, "urlopen", side_effect=boom):
+            with mock.patch.object(create_routine.time, "sleep"):
+                with self.assertRaises(RuntimeError):
+                    create_routine.api_request("POST", "/v1/routines", "k", body={"routine": {}})
+        self.assertEqual(calls["n"], 1)
+
+    def test_get_templates_may_retry_http_429(self):
+        import create_routine
+        import urllib.error
+
+        calls = {"n": 0}
+
+        class FakeResp:
+            def read(self):
+                return b'{"exercise_templates":[],"page_count":1}'
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+
+        def flaky(*_args, **_kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise urllib.error.HTTPError("https://api.hevyapp.com/v1/exercise_templates", 429, "no", hdrs={}, fp=io.BytesIO(b"{}"))
+            return FakeResp()
+
+        with mock.patch.object(create_routine.urllib.request, "urlopen", side_effect=flaky):
+            with mock.patch.object(create_routine.time, "sleep"):
+                create_routine.api_request("GET", "/v1/exercise_templates", "k")
+        self.assertEqual(calls["n"], 2)
+
     def test_get_templates_may_retry_http_5xx(self):
         import create_routine
         import urllib.error

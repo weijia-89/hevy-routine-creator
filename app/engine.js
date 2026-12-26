@@ -658,8 +658,9 @@ function requirePatternCoverage(lib) {
 }
 
 function pushupOnlyIfNeeded(lib) {
-  const loadedPush = lib.some(e => e.pattern === 'push' && e.compound && e.id !== 'pushup');
-  return loadedPush ? lib.filter(e => e.id !== 'pushup') : lib;
+  // A shoulder press is a loaded push, but it does not train chest.
+  const loadedChestPress = lib.some(e => e.muscle === 'chest' && e.compound && e.id !== 'pushup');
+  return loadedChestPress ? lib.filter(e => e.id !== 'pushup') : lib;
 }
 
 function generateLib(settings) {
@@ -741,6 +742,12 @@ function coerceMinutes(value) {
 function generateProgram(settings) {
   if (!RIR_DEFAULT[settings.goal]) {
     throw new Error('generateProgram goal must be one of hypertrophy, strength, endurance, health, maintain.');
+  }
+  if (!BAND_GROWTH[settings.experience]) {
+    throw new Error('generateProgram experience must be novice or experienced.');
+  }
+  if (settings.availability !== 'normal' && settings.availability !== 'reduced') {
+    throw new Error('generateProgram availability must be normal or reduced.');
   }
   const requested = clamp(settings.sessionsPerWeek, 1, 6);
   let lib = generateLib(settings);
@@ -1171,6 +1178,7 @@ const PROGRAM_FIELDS = [
   ['trims', optional(isListOf(t => t && isText(t.session) && isText(t.name) && isWhole(1, 600)(t.from) && isWhole(0, 600)(t.to))), 'a list of set cuts'],
   ['scheme', optional(isOneOf(['double-progression'])), 'double-progression'],
   ['progressionLog', optional(isListOf(r => r && isText(r.exercise) && isText(r.field) && 'from' in r && 'to' in r && isText(r.reason) && isText(r.brief))), 'a list of progression log rows'],
+  ['sessionsPerWeek', optional(isWhole(1, 6)), 'a whole number from 1 to 6'],
   ['sessions', v => Array.isArray(v) && v.length > 0 && v.length <= 6, 'a list of 1 to 6 sessions']
 ];
 const SESSION_FIELDS = [

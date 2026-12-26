@@ -28,7 +28,7 @@ This rule applies to `app/engine.js`, `create_routine.py`, tests, and any later 
 node app/tests/test-engine.js
 ```
 
-The default path for this first user is General health or Maintenance, failure off, and the higher reduced-week floor when the user turns it on. The engine does not raise volume to chase a growth claim.
+The default path for this first user is General health or Maintenance, failure off, and the higher reduced-week floor on by default. The user can turn that floor off. The engine does not raise volume to chase a growth claim.
 
 ## Tradeoffs
 
