@@ -77,7 +77,7 @@ python3 create_routine.py create --program path/to/exported-routine.csv --apply
 | `--override 'Label=TEMPLATE_ID'` | Map one exercise label to one template ID. Repeat the flag for more. |
 | `--title '...'` | Routine title. |
 | `--notes '...'` | Routine notes. |
-| `--program PATH` | Read a designer routine CSV, or an older JSON export. Dry-run stays the default. `--apply` creates one new routine per session. Unmatched or fuzzy-only names block `--apply`. |
+| `--program PATH` | Read a designer routine CSV, or an older JSON export. The designer engine check runs before any Hevy request. Dry-run stays the default. `--apply` creates one new routine per session. Unmatched or fuzzy-only names block `--apply`. |
 
 If the dry run prints `NOT FOUND` for an exercise, run `list-templates`
 with a keyword. Then map the exercise with `--override`.

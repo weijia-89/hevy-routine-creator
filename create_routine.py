@@ -22,11 +22,13 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any
 
 API_BASE = "https://api.hevyapp.com"
@@ -501,6 +503,29 @@ def load_program(path: str) -> dict[str, Any]:
     return data
 
 
+def engine_program_error(program: dict[str, Any]) -> str | None:
+    # Same programError the designer uses. Runs before any Hevy request.
+    cli = Path(__file__).resolve().parent / "app" / "engine-cli.js"
+    try:
+        proc = subprocess.run(
+            ["node", str(cli)],
+            input=json.dumps({"tool": "audit_program", "arguments": {"program": program}}),
+            text=True,
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return f"Engine check failed: {exc}"
+    try:
+        payload = json.loads(proc.stdout or "{}")
+    except json.JSONDecodeError:
+        return "Engine check did not return JSON."
+    if payload.get("ok"):
+        return None
+    return str(payload.get("error") or "The designer would refuse this program.")
+
+
 def resolve_program_name(
     name: str,
     templates: list[dict[str, Any]],
@@ -579,6 +604,10 @@ def cmd_create_program(path: str, apply: bool, overrides: dict[str, str]) -> int
         program = load_program(path)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    engine_error = engine_program_error(program)
+    if engine_error:
+        print(f"Error: {engine_error}", file=sys.stderr)
         return 1
     api_key = _get_api_key()
     templates = fetch_all_templates(api_key)
