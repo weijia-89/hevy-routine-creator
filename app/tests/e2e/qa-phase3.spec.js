@@ -197,7 +197,7 @@ test('planned-volume chart matches weekly table totals', async ({ page }) => {
   }
 
   const firstSets = page.locator('#program-area').getByLabel('Sets', { exact: true }).first();
-  const muscle = await page.getByLabel('Primary muscle').first().inputValue();
+  const muscle = (await page.getByLabel('Primary muscle').first().innerText()).trim();
   const before = Number(table[muscle]);
   await firstSets.fill(String(Number(await firstSets.inputValue()) + 2));
   const tableAfter = await tableTotals(page);

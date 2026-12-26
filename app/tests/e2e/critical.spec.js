@@ -59,7 +59,7 @@ test('a set edit updates the weekly totals and survives a reload @critical', asy
   await page.goto('/');
   await generate(page);
 
-  const muscle = await page.getByLabel('Primary muscle').first().inputValue();
+  const muscle = (await page.getByLabel('Primary muscle').first().innerText()).trim();
   const setsBefore = Number(await sets(page).first().inputValue());
   const totalBefore = Number(await weeklySets(page, muscle).textContent());
   await sets(page).first().fill(String(setsBefore + 2));
@@ -290,6 +290,7 @@ test('apply progression after last-session reps at the top of the range writes a
   const card = page.locator('.ex').first();
   const sets = Number(await card.getByLabel('Sets', { exact: true }).inputValue());
   const repMax = await card.getByLabel('Reps to').inputValue();
+  await card.getByText('Last session and load').click();
   await card.getByLabel('Last reps', { exact: true }).fill(Array(sets).fill(repMax).join(', '));
   await card.getByLabel('Last RIR', { exact: true }).fill(await card.getByLabel('Effort, reps in reserve').inputValue());
   await card.getByLabel('Load', { exact: true }).fill('60');

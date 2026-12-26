@@ -9,6 +9,10 @@ const PROGRESSION_LABELS = ['Load', 'Load step', 'Last reps', 'Last RIR', 'Last 
 const generate = page => page.locator('#generate-btn').click();
 const card = page => page.locator('.ex').first();
 const field = (page, label) => card(page).getByLabel(label, { exact: label !== 'Exercise name' });
+async function openProgress(page) {
+  const details = card(page).locator('details.ex-progress');
+  if (!(await details.evaluate(el => el.open))) await details.locator('summary').click();
+}
 const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
 const importText = (page, text) => page.locator('#import-file').setInputFiles(
   { name: 'program.json', mimeType: 'application/json', buffer: Buffer.from(text) });
@@ -43,6 +47,7 @@ const parseRgb = value => {
 };
 
 async function fillTopOfRange(page, extras) {
+  await openProgress(page);
   const sets = Number(await field(page, 'Sets').inputValue());
   const repMax = await field(page, 'Reps to').inputValue();
   await field(page, 'Last reps').fill(Array(sets).fill(repMax).join(', '));
@@ -71,6 +76,7 @@ test('generate shows progression fields, empty log, scheme copy and liability', 
   await expect(page.locator('#progression-heading').locator('xpath=..')).toContainText(/no Hevy session log/);
   await expect(page.locator('.why')).toContainText(/double progression/i);
   await expect(page.locator('.progression-log')).toContainText('No engine adjustments yet');
+  await openProgress(page);
   for (const label of PROGRESSION_LABELS) await expect(field(page, label)).toBeVisible();
   await expect(page.getByRole('group', { name: 'Avoid' })).toContainText(LIABILITY);
   await expect(page.locator('.site-footer')).toContainText(LIABILITY);
@@ -93,6 +99,7 @@ test('missing last-session data changes nothing and writes no log row', async ({
 
 test('incomplete last-session reps change nothing', async ({ page }) => {
   await generate(page);
+  await openProgress(page);
   await field(page, 'Last reps').fill('10');
   await field(page, 'Load').fill('60');
   await field(page, 'Load step').fill('2.5');
@@ -134,6 +141,7 @@ test('unfinished sets add one rep and keep load', async ({ page }) => {
   const sets = Number(await field(page, 'Sets').inputValue());
   const last = Array(sets).fill('8');
   last[sets - 1] = '7';
+  await openProgress(page);
   await field(page, 'Last reps').fill(last.join(', '));
   await field(page, 'Last RIR').fill('2');
   await field(page, 'Load').fill('60');
@@ -178,6 +186,7 @@ test('default generate missed-week with no load or last reps changes nothing', a
 
 test('fatigue eases the next session one load step and logs brief 05', async ({ page }) => {
   await generate(page);
+  await openProgress(page);
   await field(page, 'Load').fill('60');
   await field(page, 'Load step').fill('2.5');
   await page.locator('#fatigue-btn').click();
@@ -193,6 +202,7 @@ test('two-session drop eases load only when performance dropped', async ({ page 
   await generate(page);
   const sets = Number(await field(page, 'Sets').inputValue());
   const same = Array(sets).fill('8').join(', ');
+  await openProgress(page);
   await field(page, 'Last reps').fill(same);
   await field(page, 'Previous reps').fill(same);
   await field(page, 'Load').fill('60');
@@ -222,6 +232,7 @@ test('missed-week return keeps the routine and backs load off one step', async (
   await generate(page);
   const name = await field(page, 'Exercise name').inputValue();
   const sets = await field(page, 'Sets').inputValue();
+  await openProgress(page);
   await field(page, 'Load').fill('60');
   await field(page, 'Load step').fill('2.5');
   await page.locator('#missed-weeks').selectOption('2');
@@ -291,6 +302,7 @@ test('progression fields keep labels, 24px targets and 4.5:1 label contrast at 1
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
     expect(overflow, width + ' overflow').toBeFalsy();
 
+    await openProgress(page);
     for (const label of PROGRESSION_LABELS) {
       const input = field(page, label);
       await expect(input).toBeVisible();
@@ -329,6 +341,7 @@ test('progression fields keep labels, 24px targets and 4.5:1 label contrast at 1
 
 test('keyboard can fill last-session reps and apply progression', async ({ page }) => {
   await generate(page);
+  await openProgress(page);
   await field(page, 'Last reps').focus();
   await expect(field(page, 'Last reps')).toBeFocused();
   await page.keyboard.press('Tab');

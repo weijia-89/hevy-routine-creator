@@ -48,6 +48,48 @@ test('custom exercise still asks for a pattern at add time, then shows it read-o
   await expect(added.locator('[aria-label="Movement pattern"]')).toHaveText('core');
 });
 
+test('primary muscle is read-only after generate and after a library add @critical', async ({ page }) => {
+  await generate(page);
+  await expect(page.locator('.ex select[aria-label="Primary muscle"]')).toHaveCount(0);
+  const muscle = page.locator('.ex').first().locator('[aria-label="Primary muscle"]');
+  await expect(muscle).toBeVisible();
+  await expect(muscle).toHaveJSProperty('tagName', 'P');
+  await expect(muscle).toHaveText('chest');
+
+  const session = page.locator('.session').first();
+  await session.getByText('Add exercise').click();
+  await session.locator('.add-ex-form select').first().selectOption('hipthrust');
+  await session.getByRole('button', { name: 'Add to session' }).click();
+  const added = page.locator('.ex').filter({ has: page.locator('input.ex-name[value="Hip thrust"]') }).last();
+  await expect(added.locator('select[aria-label="Primary muscle"]')).toHaveCount(0);
+  await expect(added.locator('[aria-label="Primary muscle"]')).toHaveText('glutes');
+});
+
+test('library lifts keep a read-only unit, and progression fields stay folded until opened @critical', async ({ page }) => {
+  await generate(page);
+  const first = page.locator('.ex').first();
+  await expect(first.locator('select[aria-label="Rep unit"]')).toHaveCount(0);
+  await expect(first.locator('[aria-label="Rep unit"]')).toHaveText('reps');
+  await expect(first.getByLabel('Last reps')).toBeHidden();
+  await first.getByText('Last session and load').click();
+  await expect(first.getByLabel('Last reps')).toBeVisible();
+});
+
+test('custom exercise still asks for a muscle at add time, then shows it read-only @critical', async ({ page }) => {
+  await generate(page);
+  const session = page.locator('.session').first();
+  await session.getByText('Add exercise').click();
+  await session.locator('.add-ex-form select').first().selectOption('custom');
+  await session.locator('#custom-name-0').fill('Suitcase carry');
+  await session.locator('#custom-pattern-0').selectOption('core');
+  await session.locator('#custom-muscle-0').selectOption('core');
+  await session.getByRole('button', { name: 'Add to session' }).click();
+  const added = page.locator('.ex').filter({ has: page.locator('input.ex-name[value="Suitcase carry"]') });
+  await expect(added.locator('select[aria-label="Primary muscle"]')).toHaveCount(0);
+  await expect(added.locator('[aria-label="Primary muscle"]')).toHaveText('core');
+  await expect(added.locator('select[aria-label="Rep unit"]')).toHaveCount(1);
+});
+
 test('default generate leaves Romanian deadlift out and still covers hinge @critical', async ({ page }) => {
   await generate(page);
   const names = await exerciseNames(page);
