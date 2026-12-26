@@ -2153,7 +2153,7 @@ test('Pages config keeps /app/ and excludes tests, Python, fixtures and evidence
   assert(publishesApp || hasConfig, 'Pages still publishes the repo root with no Jekyll exclude');
   if (hasConfig) {
     assert(/exclude:/.test(config), config);
-    for (const needle of ['tests', 'docs/evidence', 'create_routine.py', 'mcp_server.py']) {
+    for (const needle of ['tests', 'docs/evidence', 'create_routine.py', 'mcp_server.py', 'weekly_review.py']) {
       assert(config.includes(needle), `Jekyll exclude missing ${needle}`);
     }
   }

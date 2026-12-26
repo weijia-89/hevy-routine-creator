@@ -60,6 +60,12 @@ python3 create_routine.py create
 
 # Create the routine in Hevy
 python3 create_routine.py create --apply
+
+# Preview a designer export. Nothing is sent.
+python3 create_routine.py create --program path/to/exported-program.json
+
+# Create one new Hevy routine per session from that export
+python3 create_routine.py create --program path/to/exported-program.json --apply
 ```
 
 ### Flags for `create`
@@ -71,6 +77,7 @@ python3 create_routine.py create --apply
 | `--override 'Label=TEMPLATE_ID'` | Map one exercise label to one template ID. Repeat the flag for more. |
 | `--title '...'` | Routine title. |
 | `--notes '...'` | Routine notes. |
+| `--program PATH` | Read a designer `hevy-routine-program/1` export. Dry-run stays the default. `--apply` creates one new routine per session. Unmatched or fuzzy-only names block `--apply`. |
 
 If the dry run prints `NOT FOUND` for an exercise, run `list-templates`
 with a keyword. Then map the exercise with `--override`.

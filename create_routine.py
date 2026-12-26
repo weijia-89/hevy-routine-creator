@@ -377,6 +377,144 @@ def cmd_list_workouts(page: int) -> int:
     return 0
 
 
+PAIR_IDS = {"A": 1, "B": 2, "C": 3}
+
+
+def load_program(path: str) -> dict[str, Any]:
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    if not isinstance(data, dict) or data.get("format") != "hevy-routine-program/1":
+        raise ValueError("It is not a hevy-routine-program/1 file.")
+    sessions = data.get("sessions")
+    if not isinstance(sessions, list) or not sessions:
+        raise ValueError("Program sessions must be a non-empty list.")
+    for i, session in enumerate(sessions, 1):
+        exercises = session.get("exercises") if isinstance(session, dict) else None
+        if not isinstance(exercises, list) or not exercises:
+            raise ValueError(f"Session {i} needs at least one exercise.")
+        for j, ex in enumerate(exercises, 1):
+            if not isinstance(ex, dict) or not isinstance(ex.get("name"), str) or not ex["name"].strip():
+                raise ValueError(f"Session {i}, exercise {j} needs a name.")
+            if not isinstance(ex.get("sets"), int) or ex["sets"] < 1:
+                raise ValueError(f"Session {i}, exercise {j} needs a set count.")
+    return data
+
+
+def resolve_program_name(
+    name: str,
+    templates: list[dict[str, Any]],
+    overrides: dict[str, str],
+) -> tuple[str | None, str | None, str]:
+    if name in overrides:
+        return overrides[name], "(manual override)", "override"
+    tid, title, mode = resolve_template([name], templates)
+    if mode == "exact":
+        return tid, title, mode
+    if mode == "fuzzy":
+        return None, title, "fuzzy"
+    return None, None, "missing"
+
+
+def session_sets(ex: dict[str, Any]) -> list[dict[str, Any]]:
+    unit = ex.get("unit") or "reps"
+    rows = []
+    for _ in range(int(ex["sets"])):
+        row: dict[str, Any] = {"type": "normal"}
+        if unit == "seconds":
+            row["duration_seconds"] = int(ex.get("repMin") or ex.get("repMax") or 1)
+        else:
+            row["rep_range"] = {"start": int(ex.get("repMin") or 1), "end": int(ex.get("repMax") or ex.get("repMin") or 1)}
+        if isinstance(ex.get("load"), (int, float)):
+            row["weight_kg"] = ex["load"]
+        rows.append(row)
+    return rows
+
+
+def build_session_payload(
+    program: dict[str, Any],
+    session: dict[str, Any],
+    templates: list[dict[str, Any]],
+    overrides: dict[str, str],
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
+    rows: list[dict[str, Any]] = []
+    missing: list[str] = []
+    exercises_out: list[dict[str, Any]] = []
+    total_sets = 0
+    for ex in session["exercises"]:
+        name = ex["name"]
+        tid, matched_title, mode = resolve_program_name(name, templates, overrides)
+        sets = session_sets(ex)
+        rows.append({
+            "label": name,
+            "template_id": tid,
+            "title": matched_title,
+            "match": mode,
+            "superset_id": PAIR_IDS.get(ex.get("pair")),
+            "rest_seconds": 0,
+            "num_sets": len(sets),
+        })
+        if not tid:
+            missing.append(name)
+            continue
+        total_sets += len(sets)
+        notes = f"Target RIR {ex['rir']}." if isinstance(ex.get("rir"), int) else ""
+        item: dict[str, Any] = {
+            "exercise_template_id": tid,
+            "notes": notes,
+            "sets": sets,
+        }
+        if PAIR_IDS.get(ex.get("pair")) is not None:
+            item["superset_id"] = PAIR_IDS[ex["pair"]]
+        exercises_out.append(item)
+    if total_sets > MAX_SETS:
+        raise ValueError(f"Payload exceeds Hevy {MAX_SETS}-set limit ({total_sets} sets).")
+    title = f"{program.get('name') or 'Program'} — {session.get('name') or 'Session'}"
+    payload = {"routine": {"title": title, "notes": "Created from a designer program file.", "exercises": exercises_out}}
+    return payload, rows, missing
+
+
+def cmd_create_program(path: str, apply: bool, overrides: dict[str, str]) -> int:
+    try:
+        program = load_program(path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    api_key = _get_api_key()
+    templates = fetch_all_templates(api_key)
+    built = []
+    missing_all: list[str] = []
+    for session in program["sessions"]:
+        payload, rows, missing = build_session_payload(program, session, templates, overrides)
+        print(f"\n{payload['routine']['title']}")
+        print_resolution(rows)
+        built.append(payload)
+        missing_all.extend(missing)
+    if missing_all:
+        print(
+            "\nMissing exact template match(es): "
+            + ", ".join(dict.fromkeys(missing_all))
+            + "\nFuzzy catalog hits are not posted. Run `list-templates <keyword>`, then pass:\n"
+            + "  --override 'Exercise Name=TEMPLATE_ID'.",
+            file=sys.stderr,
+        )
+        return 1
+    if not apply:
+        print("\n[DRY RUN] Payload preview (no changes sent to Hevy):")
+        print(json.dumps(built, indent=2))
+        print("\nPass --apply to create one NEW routine per session via POST /v1/routines.")
+        return 0
+    created = []
+    for payload in built:
+        res = api_request("POST", "/v1/routines", api_key, body=payload)
+        routine = res.get("routine") or res
+        if isinstance(routine, list) and routine:
+            routine = routine[0]
+        rid = routine.get("id", "unknown") if isinstance(routine, dict) else "unknown"
+        created.append(rid)
+        print(f"Created new routine '{payload['routine']['title']}' (id={rid}).")
+    return 0
+
+
 def cmd_create(
     apply: bool,
     skip_missing: bool,
@@ -438,6 +576,7 @@ def main() -> int:
     )
     p_cr.add_argument("--title", default=DEFAULT_TITLE, help="Routine title (default: %(default)s).")
     p_cr.add_argument("--notes", default=DEFAULT_NOTES, help="Routine notes (default: example safety notes).")
+    p_cr.add_argument("--program", help="Path to a hevy-routine-program/1 JSON file exported from the designer.")
 
     args = parser.parse_args()
     try:
@@ -448,6 +587,8 @@ def main() -> int:
         if args.cmd == "list-workouts":
             return cmd_list_workouts(args.page)
         if args.cmd == "create":
+            if args.program:
+                return cmd_create_program(args.program, args.apply, parse_overrides(args.override))
             return cmd_create(args.apply, args.skip_missing, parse_overrides(args.override), args.title, args.notes)
     except Exception as exc:
         print(f"Error: {exc}", file=sys.stderr)
