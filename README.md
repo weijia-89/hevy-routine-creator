@@ -94,6 +94,8 @@ with a keyword. Then map the exercise with `--override`.
   existing routines.
 - CodeQL scans JavaScript, Python, and GitHub Actions on `main`, on pull
   requests, and weekly. Results appear under Security and quality.
+- Report a vulnerability with the private form in `SECURITY.md`. Do not
+  open a public issue for a vulnerability.
 
 ## Customizing the routine
 
