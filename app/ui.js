@@ -32,9 +32,15 @@
     return node;
   }
 
+  let fieldSeq = 0;
   function field(labelText, control, hint) {
+    if (control && !control.id) {
+      fieldSeq += 1;
+      control.id = 'fld-' + fieldSeq;
+    }
     return h('div', { class: 'field' },
-      h('label', {}, labelText, control),
+      h('label', { for: control.id }, labelText),
+      control,
       hint ? h('p', { class: 'field-hint' }, hint) : null);
   }
 
@@ -44,7 +50,8 @@
     const sessionsPerWeek = parseInt(settingsForm.querySelector('#set-sessions').value, 10);
     const experience = settingsForm.querySelector('input[name="experience"]:checked').value;
     const availability = settingsForm.querySelector('input[name="availability"]:checked').value;
-    const minutes = parseInt(settingsForm.querySelector('#set-minutes').value, 10);
+    const sessionLength = (settingsForm.querySelector('input[name="sessionLength"]:checked') || {}).value || 'shorter';
+    const minutes = ENGINE.SESSION_LENGTHS[sessionLength];
     return {
       name: settingsForm.querySelector('#set-name').value.trim() || 'My program',
       goal,
@@ -56,7 +63,10 @@
       priorityMuscle: settingsForm.querySelector('#set-priority').value,
       equipment: Array.from(settingsForm.querySelectorAll('input[name="equipment"]:checked')).map(cb => cb.value),
       avoid: settingsForm.querySelector('#set-avoid').value.split(',').map(s => s.trim()).filter(Boolean),
-      minutesPerSession: isNaN(minutes) ? null : minutes
+      sessionLength,
+      lowerBackOptions: settingsForm.querySelector('#set-lower-back').checked,
+      shoulderOptions: settingsForm.querySelector('#set-shoulder').checked,
+      minutesPerSession: minutes == null ? null : minutes
     };
   }
 
@@ -74,8 +84,14 @@
       cb.checked = !program.equipment || program.equipment.includes(cb.value);
     });
     settingsForm.querySelector('#set-avoid').value = (program.avoid || []).join(', ');
-    settingsForm.querySelector('#set-minutes').value =
-      program.minutesPerSession == null ? '' : String(program.minutesPerSession);
+    const length = program.sessionLength
+      || (program.minutesPerSession == null ? 'longer'
+        : program.minutesPerSession >= 75 ? 'longer'
+          : program.minutesPerSession <= 30 ? 'snack' : 'shorter');
+    const lengthInput = settingsForm.querySelector(`input[name="sessionLength"][value="${length}"]`);
+    if (lengthInput) lengthInput.checked = true;
+    settingsForm.querySelector('#set-lower-back').checked = !!program.lowerBackOptions;
+    settingsForm.querySelector('#set-shoulder').checked = !!program.shoulderOptions;
   }
 
   // --- state helpers ---------------------------------------------------------
@@ -117,7 +133,6 @@
         else ex[f] = v;
       }
       else if (f === 'unit') ex.unit = raw === 'seconds' ? 'seconds' : 'reps';
-      else if (f === 'pattern') ex.pattern = raw;
       else if (f === 'muscle') ex.muscle = raw;
       else if (f === 'rir') {
         let v = clampInt(raw, 0, 5, ex.rir);
@@ -182,8 +197,6 @@
 
   function fillPreset(id) {
     const mapped = ENGINE.applySchedulePreset(id, readSettings());
-    settingsForm.querySelector('#set-minutes').value =
-      mapped.minutesPerSession == null ? '' : String(mapped.minutesPerSession);
     settingsForm.querySelectorAll('input[name="equipment"]').forEach(cb => {
       cb.checked = (mapped.equipment || []).includes(cb.value);
     });
@@ -381,8 +394,7 @@
     for (const id of ['A', 'B', 'C']) {
       pairOptions.push(h('option', { value: id, selected: ex.pair === id }, `Group ${id}`));
     }
-    const patternSel = h('select', { 'data-path': `${p}.pattern`, 'aria-label': 'Movement pattern' },
-      PATTERNS.map(pt => h('option', { value: pt, selected: ex.pattern === pt }, pt)));
+    const patternText = h('p', { class: 'pattern-readout', 'aria-label': 'Movement pattern' }, ex.pattern);
     const muscleSel = h('select', { 'data-path': `${p}.muscle`, 'aria-label': 'Primary muscle' },
       MUSCLES.map(m => h('option', { value: m, selected: ex.muscle === m }, m)));
 
@@ -394,7 +406,7 @@
           moveBtn('down', p, 'Move exercise down'),
           h('button', { type: 'button', class: 'btn btn-quiet', 'data-action': 'remove-exercise', 'data-si': si, 'data-ei': ei }, 'Remove'))),
       h('div', { class: 'ex-fields' },
-        field('Pattern', patternSel),
+        field('Pattern', patternText),
         field('Muscle', muscleSel),
         field('Sets', h('input', { type: 'number', min: 1, max: 10, value: ex.sets, 'data-path': `${p}.sets`, inputmode: 'numeric' })),
         field('Reps from', h('input', { type: 'number', min: 1, max: 600, value: ex.repMin, 'data-path': `${p}.repMin`, inputmode: 'numeric' })),
@@ -409,8 +421,8 @@
         field('Last reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.lastReps), 'data-path': `${p}.lastReps`, 'aria-label': 'Last reps' })),
         field('Last RIR', h('input', { type: 'number', min: 0, max: 5, value: numValue(ex.lastRir), 'data-path': `${p}.lastRir`, 'aria-label': 'Last RIR', inputmode: 'numeric' })),
         field('Last load', h('input', { type: 'number', step: 'any', value: numValue(ex.lastLoad), 'data-path': `${p}.lastLoad`, 'aria-label': 'Last load', inputmode: 'decimal' })),
-        field('Previous reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.prevReps), 'data-path': `${p}.prevReps`, 'aria-label': 'Previous reps' })),
-        field('Previous load', h('input', { type: 'number', step: 'any', value: numValue(ex.prevLoad), 'data-path': `${p}.prevLoad`, 'aria-label': 'Previous load', inputmode: 'decimal' })),
+        field('Prev reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.prevReps), 'data-path': `${p}.prevReps`, 'aria-label': 'Previous reps' })),
+        field('Prev load', h('input', { type: 'number', step: 'any', value: numValue(ex.prevLoad), 'data-path': `${p}.prevLoad`, 'aria-label': 'Previous load', inputmode: 'decimal' })),
         field('Next reps', h('input', { type: 'text', class: 'rep-list', value: listValue(ex.nextReps), 'data-path': `${p}.nextReps`, 'aria-label': 'Next reps' }))));
   }
 
@@ -434,7 +446,7 @@
 
   function renderAddForm(si) {
     const groups = {};
-    for (const pt of PATTERNS) groups[pt] = EXERCISE_LIBRARY.filter(e => e.pattern === pt);
+    for (const pt of PATTERNS) groups[pt] = EXERCISE_LIBRARY.filter(e => e.pattern === pt && e.id !== 'rdl');
     const sel = h('select', { id: `lib-${si}` },
       h('option', { value: '' }, 'Choose an exercise…'),
       PATTERNS.map(pt => h('optgroup', { label: pt },
@@ -610,8 +622,6 @@
     }
   });
 
-  document.getElementById('preset-twenty').addEventListener('click', () => fillPreset('twenty'));
-  document.getElementById('preset-kitchen').addEventListener('click', () => fillPreset('kitchen'));
   document.getElementById('preset-travel').addEventListener('click', () => fillPreset('travel'));
 
   document.getElementById('mark-complete-btn').addEventListener('click', () => {

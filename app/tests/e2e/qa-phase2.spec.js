@@ -304,7 +304,7 @@ test('progression fields keep labels, 24px targets and 4.5:1 label contrast at 1
       const cardEl = document.querySelector('.ex');
       return labels.map(name => {
         const input = [...cardEl.querySelectorAll('input')].find(el => el.getAttribute('aria-label') === name);
-        const lab = input.closest('label');
+        const lab = (input.id && cardEl.querySelector(`label[for="${input.id}"]`)) || input.closest('label');
         return {
           name,
           labelled: !!(lab || input.getAttribute('aria-label')),

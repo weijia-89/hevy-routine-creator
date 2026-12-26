@@ -290,7 +290,8 @@ test('an exercise is available when any one of its equipment sets is owned', () 
     assert(uses(['machine'], name), `${name} missing with a machine`);
     assert(uses(['bands'], name), `${name} missing with bands`);
   }
-  for (const eq of ['barbell', 'dumbbell', 'bands']) assert(uses([eq], 'Romanian deadlift'), `Romanian deadlift missing with ${eq}`);
+  for (const eq of ['barbell', 'dumbbell', 'bands']) assert(!uses([eq], 'Romanian deadlift'), `Romanian deadlift generated with ${eq}`);
+  assert(uses(['barbell', 'bench'], 'Hip thrust') || uses(['machine'], 'Leg curl') || uses(['bodyweight'], 'Back extension'), 'hinge coverage missing after leaving Romanian deadlift out');
   for (const name of ['Leg press', 'Leg extension']) {
     assert(uses(['machine'], name), `${name} missing with a machine`);
     assert(!uses(['barbell', 'dumbbell', 'bands', 'bench'], name), `${name} generated without a machine`);
@@ -527,44 +528,41 @@ test('UI: a stored program that fails the check is reported and kept, not overwr
   assert.match(page.text('program-area'), /No program yet/);
 });
 
-test('UI: page defaults own all equipment, set a 65-minute budget and apply it', () => {
+test('UI: page defaults own all equipment, set a 45-minute shorter workout and apply it', () => {
   const page = openPage();
   page.generate();
   const program = page.saved();
   assert.deepEqual([...program.equipment].sort(), [...FULL].sort());
-  assert.equal(program.minutesPerSession, 65);
-  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 65));
-  assert.equal(audit(program).filter(n => n.level === 'flag').length, 0);
-  assert.equal((program.trims || []).length, 0);
+  assert.equal(program.sessionLength, 'shorter');
+  assert.equal(program.minutesPerSession, 45);
+  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 45));
   assert.equal(program.olderFloor, true, 'the higher reduced-week floor is not on by default');
 });
 
-test('UI: equipment, avoid and minutes inputs reach the generator and the notes', () => {
+test('UI: equipment, avoid and session length reach the generator and the notes', () => {
   const page = openPage();
   page.control('input[name="equipment"][value="machine"]').checked = false;
   page.control('#set-avoid').value = 'RDL, , overhaed press';
-  page.control('#set-minutes').value = '30';
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
   page.generate();
   const program = page.saved();
   assert.deepEqual([...program.equipment].sort(), ['bands', 'barbell', 'bench', 'dumbbell']);
   assert.deepEqual(program.avoid, ['RDL', 'overhaed press']);
-  assert.equal(program.minutesPerSession, 30);
-  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 30));
+  assert.equal(program.sessionLength, 'snack');
   assert(!allNames(program).some(n => /Romanian|Leg press/.test(n)), allNames(program).join());
   assert(page.text('notes-box').includes('"overhaed press"'), 'the unmatched avoid entry is not shown');
-  assert(/trimmed to fit your 30-minute budget/.test(page.text('notes-box')), 'the trim is not shown');
 });
 
-test('UI: an empty minutes box means no limit, and a block keeps the current program', () => {
+test('UI: a longer workout uses a 90-minute budget', () => {
   const page = openPage();
-  page.control('#set-minutes').value = '';
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="longer"]').checked = true;
   page.generate();
-  const before = page.saved();
-  assert.equal(before.minutesPerSession, null);
-  page.control('#set-minutes').value = '5';
-  page.generate();
-  assert(/Session 1 .*5 minutes over/.test(page.text('generate-msg')), page.text('generate-msg'));
-  assert.deepEqual(page.saved(), before);
+  const program = page.saved();
+  assert.equal(program.sessionLength, 'longer');
+  assert.equal(program.minutesPerSession, 90);
+  assert(program.sessions.every(s => estimateSessionMinutes(s) <= 90));
 });
 
 test('UI: a stored program without the new fields loads and renders', () => {
@@ -572,7 +570,7 @@ test('UI: a stored program without the new fields loads and renders', () => {
   for (const key of ['equipment', 'avoid', 'minutesPerSession', 'trims']) delete old[key];
   const page = openPage(JSON.stringify(old));
   assert(page.text('program-area').includes('Test program'));
-  assert.equal(page.control('#set-minutes').value, '');
+  assert.equal(page.control('input[name="sessionLength"][value="longer"]').checked, true);
   assert.equal(page.control('input[name="equipment"][value="machine"]').checked, true);
 });
 
@@ -1305,22 +1303,12 @@ test('planned-volume totals match weeklyMuscleTotals', () => {
   assert.deepEqual(ENGINE.plannedVolume(program), ENGINE.weeklyMuscleTotals(program));
 });
 
-test('20-minute and kitchen-window presets set minutes to 20 and keep other settings', () => {
-  const settings = { ...base, equipment: FULL, minutesPerSession: 65, sessionsPerWeek: 3, availability: 'normal' };
-  for (const id of ['twenty', 'kitchen']) {
-    const next = ENGINE.applySchedulePreset(id, settings);
-    assert.equal(next.minutesPerSession, 20, id);
-    assert.deepEqual(next.equipment, FULL, id);
-    assert.equal(next.sessionsPerWeek, 3, id);
-    assert.equal(next.availability, 'normal', id);
-  }
-});
-
-test('travel preset clears gym equipment and keeps current minutes', () => {
-  const settings = { ...base, equipment: FULL, minutesPerSession: 65 };
+test('travel preset clears gym equipment and keeps current session length', () => {
+  const settings = { ...base, equipment: FULL, minutesPerSession: 45, sessionLength: 'shorter' };
   const next = ENGINE.applySchedulePreset('travel', settings);
   assert.deepEqual(next.equipment, []);
-  assert.equal(next.minutesPerSession, 65);
+  assert.equal(next.minutesPerSession, 45);
+  assert.equal(next.sessionLength, 'shorter');
   const program = generateProgram({ ...base, ...next });
   assert(program.sessions.length > 0);
 });
@@ -1444,31 +1432,24 @@ test('UI: a stored if-then plan reappears after the page opens', () => {
   assert.equal(page.control('#if-then-plan') ? page.control('#if-then-plan').value : page.text('if-then-plan'), 'after coffee, I train');
 });
 
-test('UI: 20-minute and kitchen-window presets fill minutes and do not generate', () => {
-  const page = openPage();
-  page.click('preset-twenty');
-  assert.equal(page.control('#set-minutes').value, '20');
-  assert.equal(page.saved(), null);
-  page.control('#set-minutes').value = '65';
-  page.click('preset-kitchen');
-  assert.equal(page.control('#set-minutes').value, '20');
-  assert.equal(page.saved(), null);
-});
-
-test('UI: travel preset clears gym equipment, keeps minutes, and does not generate', () => {
+test('UI: travel preset clears gym equipment, keeps session length, and does not generate', () => {
   const page = openPage();
   page.click('preset-travel');
   for (const eq of FULL) assert.equal(page.control(`input[name="equipment"][value="${eq}"]`).checked, false, eq);
-  assert.equal(page.control('#set-minutes').value, '65');
+  assert.equal(page.control('input[name="sessionLength"][value="shorter"]').checked, true);
   assert.equal(page.saved(), null);
 });
 
-test('UI: generate after a 20-minute preset uses the filled budget', () => {
+test('UI: generate after choosing snack uses one or two supersets', () => {
   const page = openPage();
-  page.click('preset-twenty');
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
   page.generate();
-  assert.equal(page.saved().minutesPerSession, 20);
-  assert(page.saved().sessions.every(s => estimateSessionMinutes(s) <= 20));
+  assert.equal(page.saved().sessionLength, 'snack');
+  for (const session of page.saved().sessions) {
+    const pairs = Object.values(ENGINE.pairGroups(session)).filter(g => g.length === 2);
+    assert(pairs.length >= 1 && pairs.length <= 2);
+  }
 });
 
 test('Phase 3 copy stays autonomy-supportive and keeps the liability sentence', () => {
@@ -1509,6 +1490,100 @@ test('health and maintenance programs keep failure off and stay deterministic', 
       for (const ex of session.exercises) assert.notEqual(ex.rir, 0);
     }
   }
+});
+
+const HINGE_WITHOUT_RDL = /hip thrust|back extension|leg curl|deadlift|nordic curl|good morning/i;
+const BACK_OPTION_NAMES = ['Front plank', 'Side plank', 'Bird dog', 'Pallof press'];
+const SHOULDER_OPTION_NAMES = ['Band pull-apart', 'Band external rotation', 'Side-lying dumbbell external rotation', 'Prone Y-T-W', 'Wall slide', 'Push-up plus'];
+
+test('default generation never includes Romanian deadlift and still covers a hinge', () => {
+  eachSetting((s, id) => {
+    const program = generateProgram({ ...s, equipment: FULL });
+    const generated = allNames(program);
+    assert(!generated.includes('Romanian deadlift'), `${id} generated Romanian deadlift`);
+    assert(generated.some(n => HINGE_WITHOUT_RDL.test(n) && n !== 'Romanian deadlift'), `${id} lost hinge coverage: ${generated.join()}`);
+  });
+  const floor = generateProgram({ ...base, goal: 'maintain', equipment: FULL });
+  assert(!allNames(floor).includes('Romanian deadlift'), allNames(floor).join());
+  assert(allNames(floor).some(n => HINGE_WITHOUT_RDL.test(n)), allNames(floor).join());
+});
+
+test('weakness toggles default off and add brief 08 and 09 movement options when on', () => {
+  const off = generateProgram({ ...base, equipment: FULL });
+  const offNames = allNames(off);
+  for (const name of [...BACK_OPTION_NAMES, ...SHOULDER_OPTION_NAMES]) {
+    assert(!offNames.includes(name), `default generate inserted ${name}`);
+  }
+  assert.equal(off.lowerBackOptions, false);
+  assert.equal(off.shoulderOptions, false);
+
+  const back = generateProgram({ ...base, equipment: FULL, lowerBackOptions: true });
+  assert.equal(back.lowerBackOptions, true);
+  assert(allNames(back).some(n => BACK_OPTION_NAMES.includes(n)), allNames(back).join());
+  assert(!allNames(back).includes('Romanian deadlift'));
+
+  const shoulder = generateProgram({ ...base, equipment: FULL, shoulderOptions: true });
+  assert.equal(shoulder.shoulderOptions, true);
+  assert(allNames(shoulder).some(n => SHOULDER_OPTION_NAMES.includes(n)), allNames(shoulder).join());
+});
+
+test('session length snack builds one or two supersets; shorter and longer set 45 and 90', () => {
+  const snack = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack' });
+  assert.equal(snack.sessionLength, 'snack');
+  for (const session of snack.sessions) {
+    const groups = ENGINE.pairGroups(session);
+    const pairs = Object.values(groups).filter(g => g.length === 2);
+    assert(pairs.length >= 1 && pairs.length <= 2, `${session.name} has ${pairs.length} supersets`);
+    assert.equal(session.exercises.length, pairs.length * 2, names(session).join());
+  }
+
+  const shorter = generateProgram({ ...base, equipment: FULL, sessionLength: 'shorter' });
+  assert.equal(shorter.sessionLength, 'shorter');
+  assert.equal(shorter.minutesPerSession, 45);
+  assert(shorter.sessions.every(s => estimateSessionMinutes(s) <= 45));
+
+  const longer = generateProgram({ ...base, equipment: FULL, sessionLength: 'longer' });
+  assert.equal(longer.sessionLength, 'longer');
+  assert.equal(longer.minutesPerSession, 90);
+  assert(longer.sessions.every(s => estimateSessionMinutes(s) <= 90));
+});
+
+test('UI: one session-length control, weakness toggles off, no 20-minute or kitchen buttons', () => {
+  const pageHtml = read('index.html');
+  assert(!/id="preset-twenty"|id="preset-kitchen"|20-minute minimum|Kitchen-window/.test(pageHtml));
+  assert(!/id="set-minutes"/.test(pageHtml));
+  const page = openPage();
+  assert(page.control('input[name="sessionLength"][value="snack"]'), 'missing snack increment');
+  assert(page.control('input[name="sessionLength"][value="shorter"]'), 'missing shorter increment');
+  assert(page.control('input[name="sessionLength"][value="longer"]'), 'missing longer increment');
+  assert.equal(page.control('input[name="sessionLength"][value="shorter"]').checked, true);
+  assert.equal(page.control('#set-lower-back').checked, false);
+  assert.equal(page.control('#set-shoulder').checked, false);
+  page.generate();
+  const program = page.saved();
+  assert.equal(program.sessionLength, 'shorter');
+  assert.equal(program.minutesPerSession, 45);
+  assert.equal(program.lowerBackOptions, false);
+  assert.equal(program.shoulderOptions, false);
+  assert(!allNames(program).includes('Romanian deadlift'));
+});
+
+test('UI: turning weakness toggles on adds those movement options', () => {
+  const page = openPage();
+  page.control('#set-lower-back').checked = true;
+  page.control('#set-shoulder').checked = true;
+  page.generate();
+  const generated = allNames(page.saved());
+  assert(generated.some(n => BACK_OPTION_NAMES.includes(n)), generated.join());
+  assert(generated.some(n => SHOULDER_OPTION_NAMES.includes(n)), generated.join());
+});
+
+test('page copy keeps the liability sentence and drops long evidence dumps from settings hints', () => {
+  const pageHtml = read('index.html');
+  assert(pageHtml.includes(LIABILITY));
+  assert(!/Halperin 2021/.test(pageHtml));
+  assert(!/brief 07 rule 3 makes the higher floor/.test(pageHtml));
+  assert(!/Romanian deadlift/i.test(pageHtml) || /left out|leave .* out/i.test(pageHtml));
 });
 
 let pass = 0;

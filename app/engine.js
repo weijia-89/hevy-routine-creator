@@ -29,7 +29,10 @@ Program file format: hevy-routine-program/1
   "priorityMuscle": "" | muscle name,
   "equipment": ["barbell", ...],     // inventory the generator may draw on
   "avoid": ["Barbell row", ...],     // movement names, ids or patterns excluded from generation
-  "minutesPerSession": 65,           // per-session limit on the rough estimate; null means no limit
+  "minutesPerSession": 45,           // per-session limit on the rough estimate; null means no limit
+  "sessionLength": "snack" | "shorter" | "longer",
+  "lowerBackOptions": true | false,  // include brief 08 movement options; off by default
+  "shoulderOptions": true | false,   // include brief 09 movement options; off by default
   "trims": [{ "session": "Session 1", "name": "Crunch", "from": 3, "to": 1 }],  // what the limit cut; to 0 = removed
   "scheme": "double-progression",    // optional; default scheme when present
   "progressionLog": [{ "exercise": "Barbell bench press", "field": "load", "from": 60, "to": 62.5, "reason": "...", "brief": "roadmap" }],
@@ -125,7 +128,7 @@ const EXERCISE_LIBRARY = [
   { id: 'legext', name: 'Leg extension', pattern: 'squat', muscle: 'quads', synergists: [], compound: false, equipment: [['machine']] },
   { id: 'calf', name: 'Calf raise', pattern: 'squat', muscle: 'calves', synergists: [], compound: false, equipment: [['bodyweight']] },
   { id: 'deadlift', name: 'Deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['back', 'glutes'], compound: true, equipment: [['barbell']] },
-  { id: 'rdl', name: 'Romanian deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['glutes', 'back'], compound: true, equipment: [['barbell'], ['dumbbell'], ['bands']] },
+  { id: 'rdl', name: 'Romanian deadlift', pattern: 'hinge', muscle: 'hamstrings', synergists: ['glutes', 'back'], compound: true, generate: false, equipment: [['barbell'], ['dumbbell'], ['bands']] },
   { id: 'hipthrust', name: 'Hip thrust', pattern: 'hinge', muscle: 'glutes', synergists: ['hamstrings'], compound: true, equipment: [['barbell', 'bench']] },
   { id: 'legcurl', name: 'Leg curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false, equipment: [['machine'], ['bands']] },
   { id: 'crunch', name: 'Crunch', pattern: 'core', muscle: 'core', synergists: [], compound: false, equipment: [['bodyweight']] },
@@ -149,7 +152,10 @@ const EXERCISE_LIBRARY = [
   { id: 'nordic', name: 'Nordic curl', pattern: 'hinge', muscle: 'hamstrings', synergists: [], compound: false, generate: false, equipment: [['bodyweight']] }
 ];
 
-const BRIEF_08_IDS = ['deadbug', 'plank', 'sideplank', 'birddog', 'pallof', 'rdl'];
+const BRIEF_08_IDS = ['deadbug', 'plank', 'sideplank', 'birddog', 'pallof'];
+const LOWER_BACK_OPTION_IDS = ['plank', 'sideplank', 'birddog', 'pallof'];
+const SHOULDER_OPTION_IDS = ['pullapart', 'bander', 'siderot', 'proneytw', 'wallslide', 'pushupplus'];
+const SESSION_LENGTHS = { snack: null, shorter: 45, longer: 90 };
 const BRIEF_09_IDS = ['ohp', 'bench', 'incline', 'pushup', 'dbrow', 'facepull', 'pullapart', 'bander', 'siderot', 'proneytw', 'wallslide', 'pushupplus'];
 const BRIEF_10_IDS = ['dbrow', 'row', 'csrow', 'pulldown', 'facepull', 'deadlift', 'rdl', 'hipthrust', 'legcurl', 'bandrow', 'cablerow', 'pullup', 'invertedrow', 'backext', 'plank', 'birddog', 'goodmorning', 'nordic'];
 
@@ -661,8 +667,11 @@ function pushupOnlyIfNeeded(lib) {
 }
 
 function generateLib(settings) {
-  const owned = EXERCISE_LIBRARY.filter(e => isOwned(settings, e) && !isAvoided(settings, e));
-  const lib = owned.filter(e => e.generate !== false);
+  const owned = EXERCISE_LIBRARY.filter(e => e.id !== 'rdl' && isOwned(settings, e) && !isAvoided(settings, e));
+  const extras = [];
+  if (settings.lowerBackOptions) extras.push(...LOWER_BACK_OPTION_IDS);
+  if (settings.shoulderOptions) extras.push(...SHOULDER_OPTION_IDS);
+  const lib = owned.filter(e => e.generate !== false || extras.includes(e.id));
   // Nordic stays manual unless bodyweight-only generation has no other hamstring primary.
   const bodyweightOnly = Array.isArray(settings.equipment) && settings.equipment.length === 0;
   if (bodyweightOnly && !lib.some(e => e.muscle === 'hamstrings')) {
@@ -672,15 +681,49 @@ function generateLib(settings) {
   return pushupOnlyIfNeeded(lib);
 }
 
+function snackSessions(settings, n, lib) {
+  const sessions = [];
+  for (let i = 0; i < n; i++) {
+    const exercises = [];
+    const used = new Set();
+    const pick = pattern => lib.find(e => patternOf(e) === pattern && e.compound && !used.has(e.id))
+      || lib.find(e => patternOf(e) === pattern && !used.has(e.id));
+    let letter = 0;
+    for (const [a, b] of [['push', 'pull'], ['squat', 'hinge']]) {
+      const left = pick(a);
+      const right = pick(b);
+      if (!left || !right) continue;
+      used.add(left.id);
+      used.add(right.id);
+      const pair = ['A', 'B'][letter++];
+      exercises.push(makeExercise(left, settings.goal, { sets: 2, pair }));
+      exercises.push(makeExercise(right, settings.goal, { sets: 2, pair }));
+      if (letter >= 2) break;
+    }
+    sessions.push({ name: `Session ${i + 1}`, exercises });
+  }
+  return sessions;
+}
+
+function resolvedMinutes(settings) {
+  if (settings.sessionLength && Object.prototype.hasOwnProperty.call(SESSION_LENGTHS, settings.sessionLength)) {
+    return SESSION_LENGTHS[settings.sessionLength];
+  }
+  return settings.minutesPerSession ?? null;
+}
+
 function generateProgram(settings) {
   const n = clamp(settings.sessionsPerWeek, 1, 6);
   const lib = generateLib(settings);
   requirePatternCoverage(lib);
+  const minutes = resolvedMinutes(settings);
   const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
-  const sessions = onFloor ? floorSessions(settings, n, lib) : growthSessions(settings, n, lib);
-  const trims = settings.minutesPerSession == null ? []
-    : sessions.flatMap(s => fitToBudget(s, settings.minutesPerSession));
-  return assembleProgram(settings, sessions, trims);
+  const sessions = settings.sessionLength === 'snack'
+    ? snackSessions(settings, n, lib)
+    : (onFloor ? floorSessions(settings, n, lib) : growthSessions(settings, n, lib));
+  const trims = minutes == null ? []
+    : sessions.flatMap(s => fitToBudget(s, minutes));
+  return assembleProgram({ ...settings, minutesPerSession: minutes }, sessions, trims);
 }
 
 // One exercise per required pattern in every session, then more sets until each
@@ -789,9 +832,9 @@ function floorSessions(settings, n, lib) {
   const a = Math.ceil(sp / 2);
   const b = Math.floor(sp / 2);
   const layout = n === 1
-    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['rdl', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
-    : [[['bench', a], ['row', a], ['squat', a], ['rdl', b], ['crunch', a], ['latraise', 1]],
-      [['incline', b], ['pulldown', b], ['squat', b], ['rdl', a], ['deadbug', b], ['curl', 1], ['pushdown', 1]]];
+    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['hipthrust', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
+    : [[['bench', a], ['row', a], ['squat', a], ['hipthrust', b], ['crunch', a], ['latraise', 1]],
+      [['incline', b], ['pulldown', b], ['squat', b], ['legcurl', a], ['deadbug', b], ['curl', 1], ['pushdown', 1]]];
 
   return layout.map((slots, i) => {
     const exercises = [];
@@ -1027,6 +1070,9 @@ function assembleProgram(settings, sessions, trims) {
     equipment: settings.equipment || null,
     avoid: settings.avoid || [],
     minutesPerSession: settings.minutesPerSession ?? null,
+    sessionLength: settings.sessionLength || null,
+    lowerBackOptions: !!settings.lowerBackOptions,
+    shoulderOptions: !!settings.shoulderOptions,
     trims,
     scheme: 'double-progression',
     progressionLog: [],
@@ -1057,6 +1103,9 @@ const PROGRAM_FIELDS = [
   ['equipment', optional(isListOf(isText)), 'a list of names'],
   ['avoid', optional(isListOf(isText)), 'a list of names'],
   ['minutesPerSession', optional(Number.isFinite), 'a number or null'],
+  ['sessionLength', optional(isOneOf(['snack', 'shorter', 'longer'])), 'snack, shorter or longer'],
+  ['lowerBackOptions', optional(isFlag), 'true or false'],
+  ['shoulderOptions', optional(isFlag), 'true or false'],
   ['trims', optional(isListOf(t => t && isText(t.session) && isText(t.name) && isWhole(1, 600)(t.from) && isWhole(0, 600)(t.to))), 'a list of set cuts'],
   ['scheme', optional(isOneOf(['double-progression'])), 'double-progression'],
   ['progressionLog', optional(isListOf(r => r && isText(r.exercise) && isText(r.field) && 'from' in r && 'to' in r && isText(r.reason) && isText(r.brief))), 'a list of progression log rows'],
@@ -1230,7 +1279,6 @@ function applySchedulePreset(id, settings) {
   const next = Object.assign({}, settings, {
     equipment: Array.isArray(settings.equipment) ? settings.equipment.slice() : settings.equipment
   });
-  if (id === 'twenty' || id === 'kitchen') next.minutesPerSession = 20;
   if (id === 'travel') next.equipment = [];
   return next;
 }
@@ -1249,5 +1297,5 @@ const ENGINE = {
   muscleFrequency, pairGroups, estimateSessionMinutes,
   emptyAdherence, parseAdherence, markSession, setIntention,
   adherenceSummary, plannedVolume, applySchedulePreset, RETURN_LINE,
-  MAX_ADHERENCE_SLOT
+  MAX_ADHERENCE_SLOT, SESSION_LENGTHS
 };

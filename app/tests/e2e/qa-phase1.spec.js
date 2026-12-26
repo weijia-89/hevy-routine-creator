@@ -10,10 +10,10 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
 });
 
-test('default settings generate a three-session program inside the 65-minute budget', async ({ page }) => {
+test('default settings generate a three-session program inside the 45-minute shorter workout', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'Muscle growth' })).toBeChecked();
   await expect(page.locator('#set-sessions')).toHaveValue('3');
-  await expect(page.locator('#set-minutes')).toHaveValue('65');
+  await expect(page.locator('input[name="sessionLength"][value="shorter"]')).toBeChecked();
   await generate(page);
 
   await expect(page.getByLabel('Session name')).toHaveCount(3);
@@ -26,7 +26,7 @@ test('default settings generate a three-session program inside the 65-minute bud
   for (const meta of metas) {
     const minutes = sessionMinutes(meta);
     expect(minutes).toBeGreaterThan(0);
-    expect(minutes).toBeLessThanOrEqual(65);
+    expect(minutes).toBeLessThanOrEqual(45);
   }
 });
 
@@ -46,26 +46,29 @@ test('renaming a session and an exercise survives a reload', async ({ page }) =>
   await expect(page.getByLabel('Exercise name').first()).toHaveValue('Custom press');
 });
 
-test('a 30-minute budget trims sessions and lists the cuts', async ({ page }) => {
-  await page.locator('#set-minutes').fill('30');
+test('a snack session length builds one or two supersets', async ({ page }) => {
+  await page.locator('input[name="sessionLength"][value="snack"]').check();
   await generate(page);
-
-  await expect(page.locator('#notes-box')).toContainText(/When generated, Session 1 was trimmed to fit your 30-minute budget/);
-  const metas = await page.locator('.session-meta').allTextContents();
-  expect(metas.length).toBeGreaterThan(0);
-  for (const meta of metas) expect(sessionMinutes(meta)).toBeLessThanOrEqual(30);
+  const program = await page.evaluate(() => JSON.parse(localStorage.getItem('hevy-routine-designer:program')));
+  expect(program.sessionLength).toBe('snack');
+  for (const session of program.sessions) {
+    const pairs = {};
+    for (const ex of session.exercises) {
+      if (ex.pair) pairs[ex.pair] = (pairs[ex.pair] || 0) + 1;
+    }
+    const pairCount = Object.values(pairs).filter(n => n === 2).length;
+    expect(pairCount).toBeGreaterThanOrEqual(1);
+    expect(pairCount).toBeLessThanOrEqual(2);
+  }
 });
 
-test('a budget that cannot fit names the session and the shortfall', async ({ page }) => {
+test('a longer workout stays inside the 90-minute budget', async ({ page }) => {
   await generate(page);
-  const before = await page.getByLabel('Session name').evaluateAll(els => els.map(e => e.value));
-  await page.locator('#set-minutes').fill('5');
+  await page.locator('input[name="sessionLength"][value="longer"]').check();
   await generate(page);
-
-  await expect(page.locator('#generate-msg')).toContainText(/Session 1 needs at least 10 minutes/);
-  await expect(page.locator('#generate-msg')).toContainText(/5 minutes over the 5-minute budget/);
-  await expect(page.locator('#generate-msg')).toContainText(/Raise the minutes per session/);
-  expect(await page.getByLabel('Session name').evaluateAll(els => els.map(e => e.value))).toEqual(before);
+  const metas = await page.locator('.session-meta').allTextContents();
+  expect(metas.length).toBeGreaterThan(0);
+  for (const meta of metas) expect(sessionMinutes(meta)).toBeLessThanOrEqual(90);
 });
 
 const relLuminance = (r, g, b) => {
@@ -102,7 +105,6 @@ test('on a 375px viewport each move button is at least 44 by 44', async ({ page 
   }
 });
 
-test('the minutes field border contrast against white is at least 3:1', async ({ page }) => {
-  const border = await page.locator('#set-minutes').evaluate(el => getComputedStyle(el).borderTopColor);
-  expect(contrastRatio(parseRgb(border), [255, 255, 255])).toBeGreaterThanOrEqual(3);
+test('the session-length control stays visible', async ({ page }) => {
+  await expect(page.locator('input[name="sessionLength"][value="shorter"]')).toBeVisible();
 });

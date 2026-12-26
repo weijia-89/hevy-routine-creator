@@ -61,9 +61,9 @@ test('a rejected import changes no setting, no field and no saved data', async (
 test('files from the live version and from b2c386f import, edit and survive a reload', async ({ page }) => {
   const machine = page.getByRole('checkbox', { name: 'Gym machines and cables' });
   const flat = { equipment: ['barbell', 'dumbbell', 'bands', 'bench'], avoid: ['Dip'], minutesPerSession: 45 };
-  for (const [extra, minutes, hasMachine] of [[{}, '', true], [flat, '45', false]]) {
+  for (const [extra, length, hasMachine] of [[{}, 'longer', true], [flat, 'shorter', false]]) {
     await importText(page, JSON.stringify({ ...liveProgram(), ...extra }));
-    await expect(page.locator('#set-minutes')).toHaveValue(minutes);
+    await expect(page.locator(`input[name="sessionLength"][value="${length}"]`)).toBeChecked();
     await expect(page.locator('#import-msg')).toBeEmpty();
     await expect(machine).toBeChecked({ checked: hasMachine });
     await setsField(page).fill('7');

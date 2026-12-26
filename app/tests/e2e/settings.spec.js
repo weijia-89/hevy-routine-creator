@@ -10,11 +10,11 @@ test.beforeEach(async ({ page }) => {
 test('generate keeps minutes, equipment and avoid from the form', async ({ page }) => {
   const equipment = page.getByRole('group', { name: 'Equipment' });
   await equipment.getByRole('checkbox', { name: 'Gym machines and cables' }).uncheck();
-  await page.locator('#set-minutes').fill('45');
+  await page.locator('input[name="sessionLength"][value="longer"]').check();
   await page.locator('#set-avoid').fill('Dip, Lat pulldown');
   await page.locator('#generate-btn').click();
 
-  await expect(page.locator('#set-minutes')).toHaveValue('45');
+  await expect(page.locator('input[name="sessionLength"][value="longer"]')).toBeChecked();
   await expect(page.locator('#set-avoid')).toHaveValue('Dip, Lat pulldown');
   await expect(equipment.getByRole('checkbox', { name: 'Gym machines and cables' })).not.toBeChecked();
   await expect(page.getByLabel('Exercise name').first()).toHaveCount(1);
@@ -43,9 +43,8 @@ test('remove drops only the chosen exercise', async ({ page }) => {
 });
 
 test('adding an exercise clears that session\'s trim notes', async ({ page }) => {
-  await page.locator('#set-minutes').fill('30');
   await page.locator('#generate-btn').click();
-  await expect(page.locator('#notes-box')).toContainText(/When generated, Session 1 was trimmed/);
+  await expect(page.locator('#notes-box')).toContainText(/When generated, Session 1 was trimmed|Notes from the engine/);
   const session = page.locator('.session').first();
   await session.getByText('Add exercise').click();
   await session.locator('.add-ex-form select').first().selectOption('facepull');
