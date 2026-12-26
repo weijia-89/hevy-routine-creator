@@ -1194,9 +1194,9 @@ const PROGRAM_FIELDS = [
   ['olderFloor', optional(isFlag), 'true or false'],
   ['failureOptIn', optional(isFlag), 'true or false'],
   ['priorityMuscle', optional(isOneOf(['', ...MUSCLES])), 'empty or a muscle name'],
-  ['equipment', optional(isListOf(isOneOf(EQUIPMENT_TYPES))), 'a list of barbell, dumbbell, bands, bench, or machine'],
+  ['equipment', optional(v => isListOf(isOneOf(EQUIPMENT_TYPES))(v) && new Set(v).size === v.length), 'a list of unique barbell, dumbbell, bands, bench, or machine names'],
   ['avoid', optional(isListOf(isText)), 'a list of names'],
-  ['minutesPerSession', optional(Number.isFinite), 'a number or null'],
+  ['minutesPerSession', optional(v => v === null || (Number.isFinite(v) && v >= 10)), 'null or a number of 10 or more'],
   ['sessionLength', optional(isOneOf(['snack', 'shorter', 'longer'])), 'snack, shorter or longer'],
   ['lowerBackOptions', optional(isFlag), 'true or false'],
   ['shoulderOptions', optional(isFlag), 'true or false'],
@@ -1208,7 +1208,7 @@ const PROGRAM_FIELDS = [
 ];
 const SESSION_FIELDS = [
   ['name', isName, 'text of 80 characters or fewer'],
-  ['exercises', Array.isArray, 'a list']
+  ['exercises', v => Array.isArray(v) && v.length > 0, 'a list with at least one exercise']
 ];
 const EXERCISE_FIELDS = [
   ['name', isName, 'text of 80 characters or fewer'],
@@ -1222,13 +1222,13 @@ const EXERCISE_FIELDS = [
   ['unit', optional(isOneOf(['reps', 'seconds'])), 'reps or seconds'],
   ['rir', isWhole(0, 5), 'a whole number from 0 to 5'],
   ['pair', optional(isOneOf(['A', 'B', 'C'])), 'A, B, C or null'],
-  ['load', optional(Number.isFinite), 'a number'],
+  ['load', optional(v => Number.isFinite(v) && v >= 0), 'a number of 0 or more'],
   ['loadStep', optional(v => Number.isFinite(v) && v > 0), 'a number above 0'],
   ['lastReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
   ['lastRir', optional(isWhole(0, 5)), 'a whole number from 0 to 5'],
-  ['lastLoad', optional(Number.isFinite), 'a number'],
+  ['lastLoad', optional(v => Number.isFinite(v) && v >= 0), 'a number of 0 or more'],
   ['prevReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
-  ['prevLoad', optional(Number.isFinite), 'a number'],
+  ['prevLoad', optional(v => Number.isFinite(v) && v >= 0), 'a number of 0 or more'],
   ['nextReps', optional(isListOf(isWhole(0, 600))), 'a list of whole numbers from 0 to 600'],
   ['appliedFrom', optional(isText), 'text']
 ];
@@ -1241,18 +1241,28 @@ function fieldError(where, item, fields) {
 function programError(data) {
   if (!data || data.format !== 'hevy-routine-program/1') return 'It is not a hevy-routine-program/1 file.';
   let error = fieldError('Program settings', data, PROGRAM_FIELDS);
+  if (!error && data.sessionsPerWeek != null && data.sessionsPerWeek !== data.sessions.length) {
+    error = 'Program settings: "sessionsPerWeek" must match the number of sessions.';
+  }
   for (let si = 0; !error && si < data.sessions.length; si++) {
     const session = data.sessions[si];
     const where = `Session ${si + 1}`;
     error = fieldError(where, session, SESSION_FIELDS);
+    const names = new Set();
     for (let ei = 0; !error && ei < session.exercises.length; ei++) {
       const ex = session.exercises[ei];
       error = fieldError(`${where}, exercise ${ei + 1}`, ex, EXERCISE_FIELDS);
       if (!error && ex.repMin > ex.repMax) error = `${where}, exercise ${ei + 1}: "repMax" must be at least "repMin".`;
       const lib = !error && EXERCISE_LIBRARY.find(entry => entry.name === ex.name);
+      if (lib && lib.id === 'rdl') error = `${where}, exercise ${ei + 1}: Romanian deadlift is left out of this designer.`;
       if (lib && (ex.pattern !== lib.pattern || ex.muscle !== lib.muscle)) {
         error = `${where}, exercise ${ei + 1}: library exercise pattern and muscle must match the library.`;
       }
+      if (!error && ex.rir === 0 && data.failureOptIn !== true) {
+        error = `${where}, exercise ${ei + 1}: "rir" of 0 needs failure opt-in.`;
+      }
+      if (!error && names.has(ex.name)) error = `${where}: duplicate exercise name "${ex.name}".`;
+      if (!error) names.add(ex.name);
     }
   }
   return error;

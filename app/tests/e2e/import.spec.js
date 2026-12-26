@@ -43,7 +43,7 @@ test('a rejected import changes no setting, no field and no saved data', async (
   const spoiled = [
     p => { delete p.experience; },
     p => { p.sessions[0].exercises[0].sets = '4'; },
-    p => { p.sessions.push({ name: 'Day B', exercises: 'none' }); }
+    p => { p.sessions.push({ name: 'Day B', exercises: 'none' }); p.sessionsPerWeek = 2; }
   ];
   for (const spoil of spoiled) {
     const program = liveProgram();
