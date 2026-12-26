@@ -299,6 +299,18 @@ test('apply progression after last-session reps at the top of the range writes a
   await expect(page.locator('.progression-log li')).not.toHaveCount(0);
 });
 
+test('marking a session complete shows the streak and survives reload @critical', async ({ page }) => {
+  await page.goto('/');
+  await generate(page);
+  await expect(page.locator('#adherence-empty')).toBeVisible();
+  await page.locator('#mark-complete-btn').click();
+  await expect(page.locator('#adherence-streak')).toContainText('1');
+  await expect(page.locator('#adherence-completed')).toContainText('1');
+  await page.reload();
+  await expect(page.locator('#adherence-streak')).toContainText('1');
+  await expect(page.locator('#adherence-completed')).toContainText('1');
+});
+
 test('generated page copy stays off banned labels and shows optional notes @critical', async ({ page }) => {
   await page.goto('/');
   await generate(page);

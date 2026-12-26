@@ -113,7 +113,7 @@ class FakeNode {
   querySelector() { return null; }
 }
 
-function openPage(stored) {
+function openPage(stored, adherenceStored) {
   const html = read('index.html');
   const attrsOf = (text) => Object.fromEntries([...text.matchAll(/([\w-]+)(?:="([^"]*)")?/g)].map(m => [m[1], m[2] === undefined ? true : m[2]]));
   const controls = [...html.matchAll(/<input\b([^>]*)>/g)].map(m => Object.assign(new FakeNode(attrsOf(m[1])), { checked: /\bchecked\b/.test(m[1]) }));
@@ -129,20 +129,37 @@ function openPage(stored) {
       (!selector.endsWith(':checked') || c.checked));
   };
   const byId = { 'settings-form': Object.assign(new FakeNode(), { querySelector: s => all(s)[0] || null, querySelectorAll: all }) };
+  for (const c of controls) if (c.attrs.id) byId[c.attrs.id] = c;
   const document = {
     activeElement: null,
     getElementById: id => byId[id] || (byId[id] = new FakeNode()),
     createElement: () => new FakeNode(),
     createTextNode: t => Object.assign(new FakeNode(), { text: t })
   };
-  const store = { 'hevy-routine-designer:program': stored };
-  const localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; } };
-  new Function('document', 'localStorage', 'window', engineSrc + '\n' + uiSrc)(document, localStorage, { confirm: () => true });
+  const store = {};
+  if (stored) store['hevy-routine-designer:program'] = stored;
+  if (adherenceStored) store['hevy-routine-designer:adherence'] = adherenceStored;
+  const localStorage = {
+    getItem: k => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v); }
+  };
+  function FakeFileReader() { this.result = ''; this.onload = null; }
+  FakeFileReader.prototype.readAsText = function (file) {
+    this.result = file && file.text != null ? String(file.text) : '';
+    if (this.onload) this.onload();
+  };
+  new Function('document', 'localStorage', 'window', 'FileReader', engineSrc + '\n' + uiSrc)(
+    document, localStorage, { confirm: () => true }, FakeFileReader);
   return {
     control: (selector) => all(selector)[0],
     choose: (name, value) => all(`input[name="${name}"]`).forEach(c => { c.checked = c.attrs.value === value; }),
     generate: () => byId['generate-btn'].on.click(),
+    click: (id) => byId[id] && byId[id].on.click && byId[id].on.click(),
+    importProgram: (text) => byId['import-file'].on.change({ target: { files: [{ text }] } }),
     saved: () => JSON.parse(store['hevy-routine-designer:program'] || 'null'),
+    adherence: () => JSON.parse(store['hevy-routine-designer:adherence'] || 'null'),
+    localStorage,
+    store,
     text: (id) => byId[id].textContent
   };
 }
@@ -1205,6 +1222,270 @@ test('an ease never raises a zero last-rep target', () => {
   assert(eased[0] <= 0, String(eased));
   assert(eased[1] <= 1, String(eased));
   assert(eased[2] <= 2, String(eased));
+});
+
+// --- Phase 3 adherence -------------------------------------------------------
+
+const ADHERENCE_KEY = 'hevy-routine-designer:adherence';
+const SHAME = /shame|lazy|failed|guilt|\bshould\b|streak broken|you missed/i;
+const RETURN_LINE = 'The next session is the one that counts.';
+
+function marksOf(pairs) {
+  return { format: 'hevy-routine-adherence/1', intention: '', marks: pairs.map(([slot, status]) => ({ slot, status })) };
+}
+
+test('a completed planned session starts the streak at 1', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(marksOf([[0, 'complete']]), program);
+  assert.equal(summary.streak, 1);
+  assert.equal(summary.completedCount, 1);
+  assert.equal(summary.showReturnLine, false);
+});
+
+test('one missed planned session keeps the streak and shows the return line', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(marksOf([[0, 'complete'], [1, 'missed']]), program);
+  assert.equal(summary.streak, 1);
+  assert.equal(summary.showReturnLine, true);
+  assert.equal(summary.returnLine, RETURN_LINE);
+});
+
+test('complete, miss, complete keeps the streak from before the miss plus the later complete', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(marksOf([[0, 'complete'], [1, 'missed'], [2, 'complete']]), program);
+  assert.equal(summary.streak, 2);
+  assert.equal(summary.completedCount, 2);
+});
+
+test('two consecutive planned misses reset the streak to 0', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(marksOf([
+    [0, 'complete'], [1, 'complete'], [2, 'missed'], [3, 'missed']
+  ]), program);
+  assert.equal(summary.streak, 0);
+});
+
+test('an unmarked slot before a later mark counts as a planned miss', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(marksOf([[0, 'complete'], [2, 'complete']]), program);
+  assert.equal(summary.streak, 2);
+  assert.equal(summary.showReturnLine, false);
+});
+
+test('completion rate uses the last 4 weeks of planned sessions and shows the counts', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const pairs = [];
+  for (let slot = 0; slot < 15; slot++) pairs.push([slot, slot < 3 ? 'missed' : 'complete']);
+  const summary = ENGINE.adherenceSummary(marksOf(pairs), program);
+  assert.equal(summary.windowPlanned, 12);
+  assert.equal(summary.windowCompleted, 12);
+  assert.equal(summary.completionRate, 1);
+  assert.equal(summary.windowLabel, 'last 4 weeks of planned sessions');
+});
+
+test('completion rate with a short history uses the planned sessions that exist', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(marksOf([[0, 'complete'], [1, 'missed'], [2, 'complete']]), program);
+  assert.equal(summary.windowPlanned, 3);
+  assert.equal(summary.windowCompleted, 2);
+  assert.equal(summary.completionRate, 2 / 3);
+});
+
+test('empty marks produce an empty adherence summary', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(ENGINE.emptyAdherence(), program);
+  assert.equal(summary.streak, 0);
+  assert.equal(summary.completedCount, 0);
+  assert.equal(summary.windowPlanned, 0);
+  assert.equal(summary.hasMarks, false);
+});
+
+test('planned-volume totals match weeklyMuscleTotals', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  assert.deepEqual(ENGINE.plannedVolume(program), ENGINE.weeklyMuscleTotals(program));
+});
+
+test('20-minute and kitchen-window presets set minutes to 20 and keep other settings', () => {
+  const settings = { ...base, equipment: FULL, minutesPerSession: 65, sessionsPerWeek: 3, availability: 'normal' };
+  for (const id of ['twenty', 'kitchen']) {
+    const next = ENGINE.applySchedulePreset(id, settings);
+    assert.equal(next.minutesPerSession, 20, id);
+    assert.deepEqual(next.equipment, FULL, id);
+    assert.equal(next.sessionsPerWeek, 3, id);
+    assert.equal(next.availability, 'normal', id);
+  }
+});
+
+test('travel preset clears gym equipment and keeps current minutes', () => {
+  const settings = { ...base, equipment: FULL, minutesPerSession: 65 };
+  const next = ENGINE.applySchedulePreset('travel', settings);
+  assert.deepEqual(next.equipment, []);
+  assert.equal(next.minutesPerSession, 65);
+  const program = generateProgram({ ...base, ...next });
+  assert(program.sessions.length > 0);
+});
+
+test('markSession writes complete or missed onto a slot and keeps the intention', () => {
+  let rec = ENGINE.emptyAdherence();
+  rec = ENGINE.setIntention(rec, 'after coffee, I train');
+  rec = ENGINE.markSession(rec, 0, 'complete');
+  rec = ENGINE.markSession(rec, 1, 'missed');
+  assert.equal(rec.intention, 'after coffee, I train');
+  assert.deepEqual(rec.marks, [{ slot: 0, status: 'complete' }, { slot: 1, status: 'missed' }]);
+});
+
+test('parseAdherence accepts a stored record and returns empty on junk', () => {
+  const stored = JSON.stringify(marksOf([[0, 'complete']]));
+  assert.equal(ENGINE.parseAdherence(stored).marks[0].status, 'complete');
+  assert.deepEqual(ENGINE.parseAdherence('not-json').marks, []);
+  assert.deepEqual(ENGINE.parseAdherence(null).marks, []);
+});
+
+test('parseAdherence drops marks whose slot is above the cap', () => {
+  const stored = JSON.stringify(marksOf([[0, 'complete'], [5000000, 'complete']]));
+  assert.deepEqual(ENGINE.parseAdherence(stored).marks, [{ slot: 0, status: 'complete' }]);
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  const summary = ENGINE.adherenceSummary(stored, program);
+  assert.equal(summary.completedCount, 1);
+  assert.equal(summary.nextSlot, 1);
+});
+
+test('completion rate window uses the current program session count', () => {
+  const program = generateProgram({ ...base, sessionsPerWeek: 3, equipment: FULL });
+  program.sessions.pop();
+  const pairs = [];
+  for (let slot = 0; slot < 15; slot++) pairs.push([slot, 'complete']);
+  const summary = ENGINE.adherenceSummary(marksOf(pairs), program);
+  assert.equal(summary.windowPlanned, 8);
+  assert.equal(summary.windowCompleted, 8);
+});
+
+test('old program files still load after adherence helpers exist', () => {
+  const old = generateProgram(base);
+  for (const key of ['equipment', 'avoid', 'minutesPerSession', 'trims']) delete old[key];
+  assert.equal(ENGINE.programError(old), null);
+});
+
+test('UI: generate and import keep existing adherence marks', () => {
+  const rec = marksOf([[0, 'complete']]);
+  rec.intention = 'after lunch, I train';
+  const page = openPage(null, JSON.stringify(rec));
+  page.generate();
+  assert.deepEqual(page.adherence().marks, rec.marks);
+  assert.equal(page.adherence().intention, rec.intention);
+  const imported = generateProgram({ ...base, sessionsPerWeek: 2, equipment: FULL, name: 'Imported program' });
+  page.importProgram(JSON.stringify(imported));
+  assert.equal(page.saved().name, 'Imported program');
+  assert.deepEqual(page.adherence().marks, rec.marks);
+  assert.equal(page.adherence().intention, rec.intention);
+});
+
+test('UI: generating a different session count starts the next session name on the new program', () => {
+  const page = openPage();
+  page.generate();
+  for (let i = 0; i < 4; i++) page.click('mark-complete-btn');
+  assert.equal(page.text('adherence-next'), 'Next planned session: Session 2');
+  assert.equal(page.adherence().marks.length, 4);
+  page.control('#set-sessions').value = '6';
+  page.generate();
+  assert.equal(page.saved().sessions.length, 6);
+  assert.equal(page.adherence().marks.length, 4);
+  assert.equal(page.text('adherence-next'), 'Next planned session: Session 1');
+});
+
+test('UI: origin survives reload after generate with a different session count', () => {
+  const page = openPage();
+  page.generate();
+  for (let i = 0; i < 4; i++) page.click('mark-complete-btn');
+  page.control('#set-sessions').value = '6';
+  page.generate();
+  assert.equal(page.adherence().origin, 4);
+  const reopened = openPage(page.store['hevy-routine-designer:program'], page.store[ADHERENCE_KEY]);
+  assert.equal(reopened.adherence().origin, 4);
+  assert.equal(reopened.text('adherence-next'), 'Next planned session: Session 1');
+});
+
+test('UI: adherence save failure shows the local storage status line', () => {
+  const page = openPage();
+  page.generate();
+  const orig = page.localStorage.setItem.bind(page.localStorage);
+  page.localStorage.setItem = (k, v) => {
+    if (k === ADHERENCE_KEY) throw new Error('quota');
+    orig(k, v);
+  };
+  page.click('mark-complete-btn');
+  assert.equal(page.text('save-status'), 'Local storage unavailable in this browser.');
+});
+
+test('UI: generate keeps the unavailable line when only adherence save fails', () => {
+  const page = openPage();
+  const orig = page.localStorage.setItem.bind(page.localStorage);
+  page.localStorage.setItem = (k, v) => {
+    if (k === ADHERENCE_KEY) throw new Error('quota');
+    orig(k, v);
+  };
+  page.generate();
+  assert.equal(page.text('save-status'), 'Local storage unavailable in this browser.');
+});
+
+test('UI: origin assignment stays within the slot cap so reload keeps it', () => {
+  const rec = marksOf(Array.from({ length: 4001 }, (_, i) => [i, 'complete']));
+  const page = openPage(JSON.stringify(generateProgram(base)), JSON.stringify(rec));
+  page.generate();
+  assert.equal(page.adherence().origin <= 4000, true);
+  const reopened = openPage(page.store['hevy-routine-designer:program'], page.store[ADHERENCE_KEY]);
+  assert.equal(reopened.adherence().origin, page.adherence().origin);
+});
+
+test('UI: a stored if-then plan reappears after the page opens', () => {
+  const rec = ENGINE.emptyAdherence ? ENGINE.emptyAdherence() : { format: 'hevy-routine-adherence/1', marks: [], intention: '' };
+  rec.intention = 'after coffee, I train';
+  const page = openPage(JSON.stringify(generateProgram(base)), JSON.stringify(rec));
+  assert.equal(page.control('#if-then-plan') ? page.control('#if-then-plan').value : page.text('if-then-plan'), 'after coffee, I train');
+});
+
+test('UI: 20-minute and kitchen-window presets fill minutes and do not generate', () => {
+  const page = openPage();
+  page.click('preset-twenty');
+  assert.equal(page.control('#set-minutes').value, '20');
+  assert.equal(page.saved(), null);
+  page.control('#set-minutes').value = '65';
+  page.click('preset-kitchen');
+  assert.equal(page.control('#set-minutes').value, '20');
+  assert.equal(page.saved(), null);
+});
+
+test('UI: travel preset clears gym equipment, keeps minutes, and does not generate', () => {
+  const page = openPage();
+  page.click('preset-travel');
+  for (const eq of FULL) assert.equal(page.control(`input[name="equipment"][value="${eq}"]`).checked, false, eq);
+  assert.equal(page.control('#set-minutes').value, '65');
+  assert.equal(page.saved(), null);
+});
+
+test('UI: generate after a 20-minute preset uses the filled budget', () => {
+  const page = openPage();
+  page.click('preset-twenty');
+  page.generate();
+  assert.equal(page.saved().minutesPerSession, 20);
+  assert(page.saved().sessions.every(s => estimateSessionMinutes(s) <= 20));
+});
+
+test('Phase 3 copy stays autonomy-supportive and keeps the liability sentence', () => {
+  const page = read('index.html');
+  const blob = [page, uiSrc, engineSrc].join('\n');
+  assert(page.includes(LIABILITY));
+  assert(page.includes(RETURN_LINE) || uiSrc.includes(RETURN_LINE));
+  assert(/after X, I train|if-then|cue/i.test(page));
+  assert(/few percentage points/i.test(page));
+  assert(!SHAME.test(page), page.match(SHAME));
+  assert(!/Notification|requestPermission/.test(blob));
+  assert(!/fetch\(|hevyapp/.test(read('ui.js') + read('engine.js') + page));
+});
+
+test('adherence storage uses a separate localStorage key', () => {
+  assert(uiSrc.includes(ADHERENCE_KEY));
+  assert(uiSrc.includes('hevy-routine-designer:program'));
 });
 
 let pass = 0;

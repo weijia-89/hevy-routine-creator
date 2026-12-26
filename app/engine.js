@@ -1110,6 +1110,131 @@ function programError(data) {
   return error;
 }
 
+// ---------------------------------------------------------------------------
+// Local adherence (Phase 3). Marks live outside the program file.
+// Streak unit: planned sessions in program order. One miss keeps the streak.
+// Two consecutive planned misses reset the streak to 0.
+// ---------------------------------------------------------------------------
+
+const ADHERENCE_FORMAT = 'hevy-routine-adherence/1';
+const RETURN_LINE = 'The next session is the one that counts.';
+const COMPLETION_WEEKS = 4;
+const WINDOW_LABEL = 'last 4 weeks of planned sessions';
+const MAX_ADHERENCE_SLOT = 4000;
+
+function emptyAdherence() {
+  return { format: ADHERENCE_FORMAT, marks: [], intention: '', origin: 0 };
+}
+
+function parseAdherence(raw) {
+  if (raw == null || raw === '') return emptyAdherence();
+  let data = raw;
+  if (typeof raw === 'string') {
+    try { data = JSON.parse(raw); } catch (e) { return emptyAdherence(); }
+  }
+  if (!data || typeof data !== 'object') return emptyAdherence();
+  const marks = Array.isArray(data.marks)
+    ? data.marks.filter(m => m && Number.isInteger(m.slot) && m.slot >= 0 && m.slot <= MAX_ADHERENCE_SLOT && (m.status === 'complete' || m.status === 'missed'))
+      .map(m => ({ slot: m.slot, status: m.status }))
+    : [];
+  marks.sort((a, b) => a.slot - b.slot);
+  const origin = Number.isInteger(data.origin) && data.origin >= 0 && data.origin <= MAX_ADHERENCE_SLOT ? data.origin : 0;
+  return {
+    format: ADHERENCE_FORMAT,
+    marks,
+    intention: typeof data.intention === 'string' ? data.intention : '',
+    origin
+  };
+}
+
+function markSession(adherence, slot, status) {
+  const rec = parseAdherence(adherence);
+  const n = Number(slot);
+  if (!Number.isInteger(n) || n < 0 || n > MAX_ADHERENCE_SLOT) return rec;
+  if (status !== 'complete' && status !== 'missed') return rec;
+  rec.marks = rec.marks.filter(m => m.slot !== n);
+  rec.marks.push({ slot: n, status });
+  rec.marks.sort((a, b) => a.slot - b.slot);
+  return rec;
+}
+
+function setIntention(adherence, text) {
+  const rec = parseAdherence(adherence);
+  rec.intention = String(text == null ? '' : text).slice(0, 200);
+  return rec;
+}
+
+function outcomesInOrder(adherence) {
+  const rec = parseAdherence(adherence);
+  if (!rec.marks.length) return [];
+  const bySlot = {};
+  let max = -1;
+  for (const m of rec.marks) {
+    bySlot[m.slot] = m.status;
+    if (m.slot > max) max = m.slot;
+  }
+  const out = [];
+  for (let i = 0; i <= max; i++) out.push(bySlot[i] || 'missed');
+  return out;
+}
+
+function streakFromOutcomes(outcomes) {
+  let streak = 0;
+  let consecutiveMisses = 0;
+  for (const status of outcomes) {
+    if (status === 'complete') {
+      streak += 1;
+      consecutiveMisses = 0;
+    } else {
+      consecutiveMisses += 1;
+      if (consecutiveMisses >= 2) streak = 0;
+    }
+  }
+  return { streak, consecutiveMisses };
+}
+
+function sessionsPerWeekOf(program) {
+  if (program && Array.isArray(program.sessions) && program.sessions.length) return program.sessions.length;
+  if (program && Number.isInteger(program.sessionsPerWeek) && program.sessionsPerWeek > 0) return program.sessionsPerWeek;
+  return 3;
+}
+
+function adherenceSummary(adherence, program) {
+  const rec = parseAdherence(adherence);
+  const outcomes = outcomesInOrder(rec);
+  const { streak, consecutiveMisses } = streakFromOutcomes(outcomes);
+  const windowSize = COMPLETION_WEEKS * sessionsPerWeekOf(program);
+  const window = outcomes.slice(-windowSize);
+  const windowPlanned = window.length;
+  const windowCompleted = window.filter(s => s === 'complete').length;
+  return {
+    streak,
+    completedCount: outcomes.filter(s => s === 'complete').length,
+    windowPlanned,
+    windowCompleted,
+    completionRate: windowPlanned ? windowCompleted / windowPlanned : 0,
+    windowLabel: WINDOW_LABEL,
+    showReturnLine: consecutiveMisses === 1,
+    returnLine: RETURN_LINE,
+    hasMarks: outcomes.length > 0,
+    nextSlot: outcomes.length,
+    intention: rec.intention
+  };
+}
+
+function plannedVolume(program) {
+  return weeklyMuscleTotals(program);
+}
+
+function applySchedulePreset(id, settings) {
+  const next = Object.assign({}, settings, {
+    equipment: Array.isArray(settings.equipment) ? settings.equipment.slice() : settings.equipment
+  });
+  if (id === 'twenty' || id === 'kitchen') next.minutesPerSession = 20;
+  if (id === 'travel') next.equipment = [];
+  return next;
+}
+
 // API surface used by ui.js.
 const ENGINE = {
   MUSCLES, PATTERNS, EXERCISE_LIBRARY,
@@ -1121,5 +1246,8 @@ const ENGINE = {
   defaultReps, defaultRir,
   audit, whyThisProgram, bandFor, programError,
   weeklyMuscleTotals, weeklyPatternTotals, sessionMuscleTotals,
-  muscleFrequency, pairGroups, estimateSessionMinutes
+  muscleFrequency, pairGroups, estimateSessionMinutes,
+  emptyAdherence, parseAdherence, markSession, setIntention,
+  adherenceSummary, plannedVolume, applySchedulePreset, RETURN_LINE,
+  MAX_ADHERENCE_SLOT
 };
