@@ -63,6 +63,17 @@ class ReviewGateTests(unittest.TestCase):
         self.assertIn("trailing whitespace", proc.stdout)
         self.assertIn("missing final newline", proc.stdout)
 
+    def test_workflow_passes_pr_refs_through_env(self):
+        text = (REPO / ".github" / "workflows" / "jekyll-gh-pages.yml").read_text(encoding="utf-8")
+        self.assertIn("BASE_REF: ${{ github.base_ref }}", text)
+        self.assertIn("HEAD_REF: ${{ github.event.pull_request.head.ref }}", text)
+        self.assertIn('bash scripts/ci-format-scan.sh "origin/${BASE_REF}"', text)
+        self.assertIn('bash scripts/ci-pr-review-gate.sh "$PR_NUM" "$HEAD_SHA" "$HEAD_REF" "$GH_REPO"', text)
+        self.assertNotIn("origin/${{ github.base_ref }}", text)
+        self.assertNotIn('"${{ github.event.pull_request.head.ref }}"', text)
+        self.assertNotIn('"${{ github.event.pull_request.number }}"', text)
+        self.assertNotIn('"${{ github.event.pull_request.head.sha }}"', text)
+
     def test_format_scan_passes_clean_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             good = Path(tmp) / "good.py"

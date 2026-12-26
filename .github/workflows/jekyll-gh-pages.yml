@@ -63,16 +63,17 @@ jobs:
         with:
           fetch-depth: 0
       - name: Scan changed files for small format errors
-        run: bash scripts/ci-format-scan.sh origin/${{ github.base_ref }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bash scripts/ci-format-scan.sh "origin/${BASE_REF}"
       - name: Require a current-head review comment
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          bash scripts/ci-pr-review-gate.sh \
-            "${{ github.event.pull_request.number }}" \
-            "${{ github.event.pull_request.head.sha }}" \
-            "${{ github.event.pull_request.head.ref }}" \
-            "${{ github.repository }}"
+          PR_NUM: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci-pr-review-gate.sh "$PR_NUM" "$HEAD_SHA" "$HEAD_REF" "$GH_REPO"
 
   # Build job
   build:
