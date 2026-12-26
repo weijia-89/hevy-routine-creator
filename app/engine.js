@@ -769,6 +769,8 @@ function generateProgram(settings) {
   if (settings.avoid != null && !(Array.isArray(settings.avoid) && settings.avoid.every(v => typeof v === 'string'))) {
     throw new Error('generateProgram avoid must be a list of names.');
   }
+  // Designer and ROADMAP default the higher reduced-week floor on.
+  settings = { ...settings, olderFloor: settings.olderFloor == null ? true : settings.olderFloor };
   const requested = settings.sessionsPerWeek;
   let lib = generateLib(settings);
   const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';

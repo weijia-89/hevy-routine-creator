@@ -1958,6 +1958,15 @@ test('generateProgram rejects unknown equipment names and non-boolean flags', ()
   assert.match(String(ENGINE.programError(imported)), /equipment/);
 });
 
+test('generateProgram defaults omitted olderFloor to true', () => {
+  const omitted = { goal: 'health', sessionsPerWeek: 3, experience: 'experienced', availability: 'reduced' };
+  const program = generateProgram(omitted);
+  assert.equal(program.olderFloor, true);
+  const explicitFalse = generateProgram({ ...omitted, olderFloor: false });
+  assert.equal(explicitFalse.olderFloor, false);
+  assert(program.sessions[0].exercises[0].sets > explicitFalse.sessions[0].exercises[0].sets);
+});
+
 test('fromLibrary throws Unknown exercise id for an unknown id', () => {
   assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
 });
