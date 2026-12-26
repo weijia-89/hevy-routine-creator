@@ -675,6 +675,51 @@ class HevyWorkoutsTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(posts, [])
 
+    def test_program_csv_dry_run_maps_sessions_and_does_not_post(self):
+        import create_routine
+
+        program = load_json(PROGRAM_PATH)
+        lines = [
+            "Format,hevy-routine-program/1",
+            f"Name,{program['name']}",
+            f"Goal,{program['goal']}",
+            f"Experience,{program['experience']}",
+            f"Availability,{program['availability']}",
+            f"Sessions per week,{program['sessionsPerWeek']}",
+            "",
+            "Session,Exercise,Pattern,Muscle,Synergists,Compound,Sets,Rep min,Rep max,Unit,RIR,Superset,Load,Load step,Last reps,Last RIR,Last load,Prev reps,Prev load,Next reps,Applied from",
+        ]
+        for session in program["sessions"]:
+            for ex in session["exercises"]:
+                pair = ex.get("pair") or ""
+                lines.append(
+                    f"{session['name']},{ex['name']},{ex['pattern']},{ex['muscle']},,,"
+                    f"{ex['sets']},{ex['repMin']},{ex['repMax']},{ex.get('unit') or 'reps'},{ex['rir']},{pair},,,,,,,,,"
+                )
+        calls = []
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            calls.append(method)
+            if method == "GET":
+                return {"exercise_templates": self._program_templates(), "page_count": 1}
+            raise AssertionError("POST ran without apply")
+
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+            handle.write("\n".join(lines) + "\n")
+            path = handle.name
+        try:
+            with mock.patch.object(create_routine, "api_request", side_effect=fake_request):
+                with mock.patch.object(create_routine, "_get_api_key", return_value="phase4-secret-do-not-leak-9f3a"):
+                    buf = io.StringIO()
+                    with redirect_stdout(buf):
+                        code = create_routine.cmd_create_program(path, False, {})
+        finally:
+            os.unlink(path)
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertNotIn("POST", calls)
+        self.assertIn(program["sessions"][0]["exercises"][0]["name"], out)
+
     def test_program_rejects_invalid_json_before_network(self):
         import create_routine
 

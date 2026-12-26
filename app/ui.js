@@ -594,10 +594,10 @@
 
   function exportProgram() {
     if (!program) return;
-    const blob = new Blob([JSON.stringify(program, null, 2)], { type: 'application/json' });
+    const blob = new Blob([ENGINE.programToCsv(program)], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (program.name || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.json';
+    a.download = (program.name || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.csv';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -608,8 +608,7 @@
     const reader = new FileReader();
     reader.onload = () => {
       const msg = document.getElementById('import-msg');
-      let data = null;
-      try { data = JSON.parse(reader.result); } catch (e) { /* programError reports it */ }
+      const data = ENGINE.parseProgramText(reader.result);
       const error = ENGINE.programError(data);
       if (error) {
         msg.textContent = `That file was not imported, and nothing was changed. ${error}`;

@@ -1276,6 +1276,246 @@ function programError(data) {
   return error;
 }
 
+function csvCell(value) {
+  const text = value == null ? '' : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function csvRow(cells) {
+  return cells.map(csvCell).join(',');
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const src = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cell += '"'; i += 1; }
+        else quoted = false;
+      } else cell += ch;
+      continue;
+    }
+    if (ch === '"') { quoted = true; continue; }
+    if (ch === ',') { row.push(cell); cell = ''; continue; }
+    if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i += 1;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+      continue;
+    }
+    cell += ch;
+  }
+  if (cell !== '' || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function listCell(value) {
+  return Array.isArray(value) ? value.join('; ') : '';
+}
+
+function parseListCell(text) {
+  const parts = String(text || '').split(';').map(part => part.trim()).filter(Boolean);
+  return parts.length ? parts : undefined;
+}
+
+function parseNumberCell(text) {
+  if (text == null || String(text).trim() === '') return undefined;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : text;
+}
+
+function parseIntCell(text) {
+  if (text == null || String(text).trim() === '') return undefined;
+  const n = Number(text);
+  return Number.isInteger(n) ? n : text;
+}
+
+function parseBoolCell(text) {
+  if (text === 'true') return true;
+  if (text === 'false') return false;
+  return text === '' || text == null ? undefined : text;
+}
+
+function parseRepCell(text) {
+  const parts = parseListCell(text);
+  if (!parts) return undefined;
+  return parts.map(part => {
+    const n = Number(part);
+    return Number.isInteger(n) ? n : part;
+  });
+}
+
+const CSV_SETTING_ROWS = [
+  ['Format', 'format'],
+  ['Name', 'name'],
+  ['Goal', 'goal'],
+  ['Experience', 'experience'],
+  ['Availability', 'availability'],
+  ['Older floor', 'olderFloor'],
+  ['Failure opt-in', 'failureOptIn'],
+  ['Priority muscle', 'priorityMuscle'],
+  ['Equipment', 'equipment'],
+  ['Avoid', 'avoid'],
+  ['Minutes per session', 'minutesPerSession'],
+  ['Session length', 'sessionLength'],
+  ['Lower back options', 'lowerBackOptions'],
+  ['Shoulder options', 'shoulderOptions'],
+  ['Sessions per week', 'sessionsPerWeek'],
+  ['Scheme', 'scheme']
+];
+
+const CSV_EXERCISE_HEADER = [
+  'Session', 'Exercise', 'Pattern', 'Muscle', 'Synergists', 'Compound', 'Sets',
+  'Rep min', 'Rep max', 'Unit', 'RIR', 'Superset', 'Load', 'Load step',
+  'Last reps', 'Last RIR', 'Last load', 'Prev reps', 'Prev load', 'Next reps', 'Applied from'
+];
+
+function programToCsv(program) {
+  const lines = [];
+  for (const [label, key] of CSV_SETTING_ROWS) {
+    let value = program[key];
+    if (key === 'format') value = 'hevy-routine-program/1';
+    if (Array.isArray(value)) value = value.join('; ');
+    if (typeof value === 'boolean') value = value ? 'true' : 'false';
+    lines.push(csvRow([label, value == null ? '' : value]));
+  }
+  lines.push('');
+  lines.push(csvRow(CSV_EXERCISE_HEADER));
+  for (const session of program.sessions || []) {
+    for (const ex of session.exercises || []) {
+      lines.push(csvRow([
+        session.name, ex.name, ex.pattern, ex.muscle, listCell(ex.synergists),
+        ex.compound == null ? '' : (ex.compound ? 'true' : 'false'),
+        ex.sets, ex.repMin, ex.repMax, ex.unit || 'reps', ex.rir, ex.pair || '',
+        ex.load, ex.loadStep, listCell(ex.lastReps), ex.lastRir, ex.lastLoad,
+        listCell(ex.prevReps), ex.prevLoad, listCell(ex.nextReps), ex.appliedFrom || ''
+      ]));
+    }
+  }
+  lines.push('');
+  lines.push(csvRow(['Muscle', 'Weekly sets']));
+  const totals = weeklyMuscleTotals(program);
+  for (const muscle of MUSCLES) lines.push(csvRow([muscle, totals[muscle] || 0]));
+  if (Array.isArray(program.trims) && program.trims.length) {
+    lines.push('');
+    lines.push(csvRow(['Trim session', 'Trim exercise', 'From sets', 'To sets']));
+    for (const trim of program.trims) lines.push(csvRow([trim.session, trim.name, trim.from, trim.to]));
+  }
+  if (Array.isArray(program.progressionLog) && program.progressionLog.length) {
+    lines.push('');
+    lines.push(csvRow(['Log exercise', 'Log field', 'From', 'To', 'Reason', 'Brief']));
+    for (const row of program.progressionLog) {
+      lines.push(csvRow([row.exercise, row.field, row.from, row.to, row.reason, row.brief]));
+    }
+  }
+  return lines.join('\n') + '\n';
+}
+
+function parseProgramCsv(text) {
+  const rows = parseCsv(text);
+  const data = { format: null, sessions: [] };
+  const sessions = new Map();
+  let section = 'settings';
+  for (const row of rows) {
+    if (!row.length || row.every(cell => String(cell).trim() === '')) continue;
+    if (row[0] === 'Session' && row[1] === 'Exercise') { section = 'exercises'; continue; }
+    if (row[0] === 'Muscle' && row[1] === 'Weekly sets') { section = 'totals'; continue; }
+    if (row[0] === 'Trim session') { section = 'trims'; data.trims = []; continue; }
+    if (row[0] === 'Log exercise') { section = 'log'; data.progressionLog = []; continue; }
+    if (section === 'settings') {
+      const found = CSV_SETTING_ROWS.find(([label]) => label === row[0]);
+      if (!found) continue;
+      const key = found[1];
+      const raw = row[1] == null ? '' : row[1];
+      if (key === 'olderFloor' || key === 'failureOptIn' || key === 'lowerBackOptions' || key === 'shoulderOptions') {
+        const flag = parseBoolCell(raw);
+        if (flag !== undefined) data[key] = flag;
+      } else if (key === 'equipment' || key === 'avoid') {
+        data[key] = parseListCell(raw) || [];
+      } else if (key === 'minutesPerSession') {
+        data[key] = raw === '' ? null : parseNumberCell(raw);
+      } else if (key === 'sessionsPerWeek') {
+        data[key] = parseIntCell(raw);
+      } else if (raw !== '' || key === 'priorityMuscle' || key === 'format' || key === 'name') {
+        data[key] = raw;
+      }
+      continue;
+    }
+    if (section === 'exercises') {
+      const sessionName = row[0];
+      if (!sessions.has(sessionName)) {
+        const session = { name: sessionName, exercises: [] };
+        sessions.set(sessionName, session);
+        data.sessions.push(session);
+      }
+      const ex = {
+        name: row[1],
+        pattern: row[2],
+        muscle: row[3],
+        sets: parseIntCell(row[6]),
+        repMin: parseIntCell(row[7]),
+        repMax: parseIntCell(row[8]),
+        rir: parseIntCell(row[10]),
+        pair: row[11] ? row[11] : null
+      };
+      const synergists = parseListCell(row[4]);
+      if (synergists) ex.synergists = synergists;
+      const compound = parseBoolCell(row[5]);
+      if (compound !== undefined) ex.compound = compound;
+      if (row[9]) ex.unit = row[9];
+      const load = parseNumberCell(row[12]);
+      if (load !== undefined) ex.load = load;
+      const loadStep = parseNumberCell(row[13]);
+      if (loadStep !== undefined) ex.loadStep = loadStep;
+      const lastReps = parseRepCell(row[14]);
+      if (lastReps) ex.lastReps = lastReps;
+      const lastRir = parseIntCell(row[15]);
+      if (lastRir !== undefined) ex.lastRir = lastRir;
+      const lastLoad = parseNumberCell(row[16]);
+      if (lastLoad !== undefined) ex.lastLoad = lastLoad;
+      const prevReps = parseRepCell(row[17]);
+      if (prevReps) ex.prevReps = prevReps;
+      const prevLoad = parseNumberCell(row[18]);
+      if (prevLoad !== undefined) ex.prevLoad = prevLoad;
+      const nextReps = parseRepCell(row[19]);
+      if (nextReps) ex.nextReps = nextReps;
+      if (row[20]) ex.appliedFrom = row[20];
+      sessions.get(sessionName).exercises.push(ex);
+      continue;
+    }
+    if (section === 'trims') {
+      data.trims.push({ session: row[0], name: row[1], from: parseIntCell(row[2]), to: parseIntCell(row[3]) });
+      continue;
+    }
+    if (section === 'log') {
+      data.progressionLog.push({
+        exercise: row[0], field: row[1], from: parseNumberCell(row[2]), to: parseNumberCell(row[3]),
+        reason: row[4], brief: row[5]
+      });
+    }
+  }
+  return data;
+}
+
+function parseProgramText(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return null;
+  if (trimmed[0] === '{') {
+    try { return JSON.parse(trimmed); } catch (e) { return null; }
+  }
+  return parseProgramCsv(trimmed);
+}
+
 function clearIncompletePairs(program) {
   if (!program || !Array.isArray(program.sessions)) return program;
   for (const session of program.sessions) {
@@ -1425,6 +1665,7 @@ const ENGINE = {
   applyTwoSessionDrop, applyMissedWeek, fromLibrary,
   defaultReps, defaultRir,
   audit, whyThisProgram, bandFor, programError, clearIncompletePairs,
+  programToCsv, parseProgramText,
   weeklyMuscleTotals, weeklyPatternTotals, sessionMuscleTotals,
   muscleFrequency, pairGroups, estimateSessionMinutes,
   emptyAdherence, parseAdherence, markSession, setIntention,

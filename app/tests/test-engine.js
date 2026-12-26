@@ -625,6 +625,30 @@ test('import rejects an orphan pair letter and a three-exercise pair', () => {
   assert.equal(ENGINE.programError(lastRir), null);
 });
 
+test('export writes a Google Sheets CSV of the full routine and import reads it back', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  program.sessions[0].exercises[0].load = 60;
+  program.sessions[0].exercises[0].lastReps = [8, 8, 7];
+  program.sessions[0].exercises[0].lastRir = 0;
+  const csv = ENGINE.programToCsv(program);
+  assert.match(csv, /^Format,hevy-routine-program\/1/m);
+  assert.match(csv, /Session,Exercise,Pattern,Muscle/);
+  for (const session of program.sessions) {
+    assert(csv.includes(session.name), session.name);
+    for (const ex of session.exercises) assert(csv.includes(ex.name), ex.name);
+  }
+  assert.match(csv, /Muscle,Weekly sets/);
+  const parsed = ENGINE.parseProgramText(csv);
+  assert.equal(ENGINE.programError(parsed), null);
+  assert.equal(parsed.name, program.name);
+  assert.equal(parsed.sessions.length, program.sessions.length);
+  assert.deepEqual(parsed.sessions[0].exercises.map(ex => ex.name), program.sessions[0].exercises.map(ex => ex.name));
+  assert.equal(parsed.sessions[0].exercises[0].load, 60);
+  assert.deepEqual(parsed.sessions[0].exercises[0].lastReps, [8, 8, 7]);
+  assert.equal(parsed.sessions[0].exercises[0].lastRir, 0);
+  assert.equal(ENGINE.programError(ENGINE.parseProgramText(JSON.stringify(program))), null);
+});
+
 // --- settings UI -------------------------------------------------------------
 
 test('UI: a stored program that fails the check is reported and kept, not overwritten', () => {
