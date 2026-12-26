@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Offline checks for the less-stringent PR review gate and format scan."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+GATE = REPO / "scripts" / "ci-pr-review-gate.sh"
+SCAN = REPO / "scripts" / "ci_format_scan.py"
+PASS_FIXTURE = REPO / "tests" / "fixtures" / "review-gate-pass.json"
+STALE_FIXTURE = REPO / "tests" / "fixtures" / "review-gate-stale.json"
+
+
+class ReviewGateTests(unittest.TestCase):
+    def run_gate(self, fixture: Path) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        env["REVIEW_GATE_FIXTURE"] = str(fixture)
+        return subprocess.run(
+            [
+                "bash",
+                str(GATE),
+                "1",
+                "abcdef012345",
+                "weijia-89/review-gate-6479",
+                "weijia-89/hevy-routine-creator",
+            ],
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=10,
+            env=env,
+            check=False,
+        )
+
+    def test_current_head_review_passes_without_trainer_note_labels(self):
+        proc = self.run_gate(PASS_FIXTURE)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS  review gate", proc.stdout)
+
+    def test_stale_head_review_fails(self):
+        proc = self.run_gate(STALE_FIXTURE)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("stale", proc.stdout)
+
+    def test_format_scan_flags_trailing_whitespace_and_missing_newline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.py"
+            bad.write_text("print('x')  ", encoding="utf-8")
+            proc = subprocess.run(
+                ["python3", str(SCAN), "--files", str(bad)],
+                text=True,
+                capture_output=True,
+                cwd=str(REPO),
+                timeout=10,
+                check=False,
+            )
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("trailing whitespace", proc.stdout)
+        self.assertIn("missing final newline", proc.stdout)
+
+    def test_format_scan_passes_clean_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            good = Path(tmp) / "good.py"
+            good.write_text("print('x')\n", encoding="utf-8")
+            proc = subprocess.run(
+                ["python3", str(SCAN), "--files", str(good)],
+                text=True,
+                capture_output=True,
+                cwd=str(REPO),
+                timeout=10,
+                check=False,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("PASS  format scan", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -33,6 +33,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Run engine tests
         run: node app/tests/test-engine.js
       - name: Run offline Python tests
@@ -46,6 +48,31 @@ jobs:
         run: node "$RUNNER_TEMP/node_modules/playwright/cli.js" install --with-deps --only-shell chromium
       - name: Run critical browser tests
         run: NODE_PATH="$RUNNER_TEMP/node_modules" node "$RUNNER_TEMP/node_modules/playwright/cli.js" test --config=app/tests/e2e/playwright.config.js --grep @critical
+
+  review-gate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan changed files for small format errors
+        run: bash scripts/ci-format-scan.sh origin/${{ github.base_ref }}
+      - name: Require a current-head review comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash scripts/ci-pr-review-gate.sh \
+            "${{ github.event.pull_request.number }}" \
+            "${{ github.event.pull_request.head.sha }}" \
+            "${{ github.event.pull_request.head.ref }}" \
+            "${{ github.repository }}"
 
   # Build job
   build:
