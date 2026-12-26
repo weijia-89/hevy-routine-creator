@@ -177,6 +177,9 @@ class EngineCliTests(unittest.TestCase):
         self.assert_cli_rejects_generate(self.generate_args(priorityMuscle="neck"), "prioritymuscle")
         self.assert_cli_rejects_generate(self.generate_args(equipment="barbell"), "equipment")
         self.assert_cli_rejects_generate(self.generate_args(avoid="squat"), "avoid")
+        self.assert_cli_rejects_generate(self.generate_args(equipment=["kettlebell"]), "equipment")
+        self.assert_cli_rejects_generate(self.generate_args(olderFloor="false"), "olderfloor")
+        self.assert_cli_rejects_generate(self.generate_args(failureOptIn="false"), "failureoptin")
 
 
 class WeeklyReviewTests(unittest.TestCase):
@@ -881,6 +884,12 @@ class McpServerTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             mcp_server.dispatch_tool("generate_program", self.health_generate_args(sessionLength="tiny"))
         self.assertIn("sessionlength", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(equipment=["kettlebell"]))
+        self.assertIn("equipment", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(olderFloor="false"))
+        self.assertIn("olderfloor", str(raised.exception).lower())
 
     def test_mcp_generate_program_rejects_sessions_per_week_zero(self):
         import mcp_server

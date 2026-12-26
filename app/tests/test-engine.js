@@ -1944,6 +1944,20 @@ test('generateProgram rejects settings that would emit a file import refuses', (
   assert.equal(ENGINE.programError(program), null);
 });
 
+test('generateProgram rejects unknown equipment names and non-boolean flags', () => {
+  assert.throws(() => generateProgram({ ...base, equipment: ['kettlebell'] }), /equipment|barbell|dumbbell|bands|bench|machine/i);
+  assert.throws(() => generateProgram({ ...base, equipment: ['BARBELL'] }), /equipment|barbell|dumbbell|bands|bench|machine/i);
+  assert.throws(() => generateProgram({ ...base, olderFloor: 'false' }), /olderFloor|true or false/i);
+  assert.throws(() => generateProgram({ ...base, failureOptIn: 'false' }), /failureOptIn|true or false/i);
+  assert.throws(() => generateProgram({ ...base, lowerBackOptions: 'false' }), /lowerBackOptions|true or false/i);
+  assert.throws(() => generateProgram({ ...base, shoulderOptions: 'false' }), /shoulderOptions|true or false/i);
+  const bodyweight = generateProgram({ ...base, equipment: [] });
+  assert.equal(ENGINE.programError(bodyweight), null);
+  const imported = structuredClone(bodyweight);
+  imported.equipment = ['kettlebell'];
+  assert.match(String(ENGINE.programError(imported)), /equipment/);
+});
+
 test('fromLibrary throws Unknown exercise id for an unknown id', () => {
   assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
 });

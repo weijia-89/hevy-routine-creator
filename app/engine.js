@@ -758,6 +758,14 @@ function generateProgram(settings) {
   if (settings.equipment != null && !(Array.isArray(settings.equipment) && settings.equipment.every(v => typeof v === 'string' && v !== ''))) {
     throw new Error('generateProgram equipment must be a list of names.');
   }
+  if (Array.isArray(settings.equipment) && settings.equipment.some(v => !EQUIPMENT_TYPES.includes(v))) {
+    throw new Error('generateProgram equipment must be barbell, dumbbell, bands, bench, or machine.');
+  }
+  for (const key of ['olderFloor', 'failureOptIn', 'lowerBackOptions', 'shoulderOptions']) {
+    if (settings[key] != null && typeof settings[key] !== 'boolean') {
+      throw new Error(`generateProgram ${key} must be true or false.`);
+    }
+  }
   if (settings.avoid != null && !(Array.isArray(settings.avoid) && settings.avoid.every(v => typeof v === 'string'))) {
     throw new Error('generateProgram avoid must be a list of names.');
   }
@@ -1184,7 +1192,7 @@ const PROGRAM_FIELDS = [
   ['olderFloor', optional(isFlag), 'true or false'],
   ['failureOptIn', optional(isFlag), 'true or false'],
   ['priorityMuscle', optional(isOneOf(['', ...MUSCLES])), 'empty or a muscle name'],
-  ['equipment', optional(isListOf(isText)), 'a list of names'],
+  ['equipment', optional(isListOf(isOneOf(EQUIPMENT_TYPES))), 'a list of barbell, dumbbell, bands, bench, or machine'],
   ['avoid', optional(isListOf(isText)), 'a list of names'],
   ['minutesPerSession', optional(Number.isFinite), 'a number or null'],
   ['sessionLength', optional(isOneOf(['snack', 'shorter', 'longer'])), 'snack, shorter or longer'],
