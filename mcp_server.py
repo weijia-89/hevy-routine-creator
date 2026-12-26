@@ -25,6 +25,13 @@ PROMPT_PATH = REPO / "docs" / "agent-prompt.md"
 FIXTURES = (REPO / "tests" / "fixtures").resolve()
 PROTOCOL = "2025-11-25"
 GENERATE_REQUIRED = ("goal", "sessionsPerWeek", "experience", "availability")
+GENERATE_GOALS = ("hypertrophy", "strength", "endurance", "health", "maintain")
+GENERATE_EXPERIENCE = ("novice", "experienced")
+GENERATE_AVAILABILITY = ("normal", "reduced")
+
+
+class UnknownTool(Exception):
+    """Raised only when tools/call names a tool this server does not expose."""
 
 ENGINE_TOOLS = {
     "generate_program",
@@ -228,7 +235,28 @@ def create_routine_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def require_generate_program(arguments: dict[str, Any]) -> None:
+    missing = [key for key in GENERATE_REQUIRED if arguments.get(key) in (None, "")]
+    if missing:
+        raise ValueError(
+            "generate_program requires goal, sessionsPerWeek, experience, and availability."
+        )
+    if arguments["goal"] not in GENERATE_GOALS:
+        raise ValueError(
+            "generate_program goal must be one of hypertrophy, strength, endurance, health, maintain."
+        )
+    if arguments["experience"] not in GENERATE_EXPERIENCE:
+        raise ValueError("generate_program experience must be novice or experienced.")
+    if arguments["availability"] not in GENERATE_AVAILABILITY:
+        raise ValueError("generate_program availability must be normal or reduced.")
+    sessions = arguments["sessionsPerWeek"]
+    if isinstance(sessions, bool) or not isinstance(sessions, int) or sessions < 1 or sessions > 6:
+        raise ValueError("generate_program sessionsPerWeek must be an integer from 1 to 6.")
+
+
 def weekly_review_tool(arguments: dict[str, Any]) -> dict[str, Any]:
+    if "program" not in arguments or arguments.get("program") in (None, ""):
+        raise ValueError("weekly_review requires program.")
     program = arguments["program"]
     as_of = arguments.get("asOf")
     fixture = arguments.get("workoutsFixture")
@@ -257,11 +285,7 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name in ENGINE_TOOLS:
         args = arguments
         if name == "generate_program":
-            missing = [key for key in GENERATE_REQUIRED if args.get(key) in (None, "")]
-            if missing:
-                raise ValueError(
-                    "generate_program requires goal, sessionsPerWeek, experience, and availability."
-                )
+            require_generate_program(args)
         return text_result(call_engine(name, args))
     if name == "list_exercise_templates":
         api_key = create_routine._get_api_key()
@@ -274,7 +298,7 @@ def dispatch_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         return text_result(create_routine_tool(arguments))
     if name == "weekly_review":
         return text_result(weekly_review_tool(arguments))
-    raise KeyError(name)
+    raise UnknownTool(name)
 
 
 def handle(message: dict[str, Any]) -> dict[str, Any] | None:
@@ -302,7 +326,7 @@ def handle(message: dict[str, Any]) -> dict[str, Any] | None:
         try:
             result = dispatch_tool(str(name), arguments)
             return {"jsonrpc": "2.0", "id": msg_id, "result": result}
-        except KeyError:
+        except UnknownTool:
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,

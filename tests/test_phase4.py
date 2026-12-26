@@ -128,6 +128,45 @@ class EngineCliTests(unittest.TestCase):
         self.assertIn("goal", error)
         self.assertIn("sessionsperweek", error)
 
+    def generate_args(self, **overrides) -> dict:
+        args = {
+            "goal": "health",
+            "sessionsPerWeek": 3,
+            "experience": "experienced",
+            "availability": "normal",
+            "olderFloor": True,
+            "failureOptIn": False,
+        }
+        args.update(overrides)
+        return args
+
+    def assert_cli_rejects_generate(self, arguments: dict, field: str) -> None:
+        proc = subprocess.run(
+            ["node", str(REPO / "app" / "engine-cli.js")],
+            input=json.dumps({"tool": "generate_program", "arguments": arguments}),
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=15,
+            check=False,
+        )
+        payload = json.loads(proc.stdout)
+        self.assertFalse(payload.get("ok"))
+        self.assertNotEqual((payload.get("result") or {}).get("format"), "hevy-routine-program/1")
+        self.assertIn(field, str(payload.get("error") or "").lower())
+
+    def test_generate_program_rejects_unknown_goal(self):
+        self.assert_cli_rejects_generate(self.generate_args(goal="not-a-goal"), "goal")
+
+    def test_generate_program_rejects_bogus_availability(self):
+        self.assert_cli_rejects_generate(self.generate_args(availability="bogus"), "availability")
+
+    def test_generate_program_rejects_sessions_per_week_zero(self):
+        self.assert_cli_rejects_generate(self.generate_args(sessionsPerWeek=0), "sessionsperweek")
+
+    def test_generate_program_rejects_unknown_experience(self):
+        self.assert_cli_rejects_generate(self.generate_args(experience="expert"), "experience")
+
 
 class WeeklyReviewTests(unittest.TestCase):
     def review(self) -> dict:
@@ -554,6 +593,10 @@ class McpServerTests(unittest.TestCase):
             self.assertFalse(generated["result"].get("isError"))
             program = json.loads(generated["result"]["content"][0]["text"])
             self.assertEqual(program["goal"], "health")
+            self.assertFalse(program["failureOptIn"])
+            for session in program["sessions"]:
+                for ex in session["exercises"]:
+                    self.assertNotEqual(ex["rir"], 0)
             audited = self.rpc(
                 proc,
                 {
@@ -710,12 +753,93 @@ class McpServerTests(unittest.TestCase):
     def test_mcp_generate_program_rejects_empty_arguments(self):
         import mcp_server
 
-        with self.assertRaises(Exception):
+        with self.assertRaises(ValueError) as raised:
             mcp_server.dispatch_tool("generate_program", {})
+        self.assertIn(
+            "generate_program requires goal, sessionsPerWeek, experience, and availability.",
+            str(raised.exception),
+        )
         listed = mcp_server.tool_list()
         tool = next(row for row in listed if row["name"] == "generate_program")
         required = set(tool["inputSchema"].get("required") or [])
         self.assertEqual(required, {"goal", "sessionsPerWeek", "experience", "availability"})
+
+    def health_generate_args(self, **overrides) -> dict:
+        args = {
+            "goal": "health",
+            "sessionsPerWeek": 3,
+            "experience": "experienced",
+            "availability": "normal",
+            "olderFloor": True,
+            "failureOptIn": False,
+        }
+        args.update(overrides)
+        return args
+
+    def test_mcp_generate_program_rejects_unknown_goal(self):
+        import mcp_server
+
+        with self.assertRaises(ValueError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(goal="not-a-goal"))
+        self.assertIn("goal", str(raised.exception).lower())
+
+    def test_mcp_generate_program_rejects_bogus_availability(self):
+        import mcp_server
+
+        with self.assertRaises(ValueError) as raised:
+            mcp_server.dispatch_tool(
+                "generate_program", self.health_generate_args(availability="bogus")
+            )
+        self.assertIn("availability", str(raised.exception).lower())
+
+    def test_mcp_generate_program_rejects_sessions_per_week_zero(self):
+        import mcp_server
+
+        with self.assertRaises(ValueError) as raised:
+            mcp_server.dispatch_tool(
+                "generate_program", self.health_generate_args(sessionsPerWeek=0)
+            )
+        self.assertIn("sessionsperweek", str(raised.exception).lower())
+
+    def test_mcp_generate_program_rejects_unknown_experience(self):
+        import mcp_server
+
+        with self.assertRaises(ValueError) as raised:
+            mcp_server.dispatch_tool(
+                "generate_program", self.health_generate_args(experience="expert")
+            )
+        self.assertIn("experience", str(raised.exception).lower())
+
+    def test_mcp_weekly_review_missing_program_is_not_unknown_tool(self):
+        import mcp_server
+
+        reply = mcp_server.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 9,
+                "method": "tools/call",
+                "params": {"name": "weekly_review", "arguments": {}},
+            }
+        )
+        blob = json.dumps(reply)
+        self.assertNotIn("Unknown tool: weekly_review", blob)
+        self.assertTrue(
+            reply.get("result", {}).get("isError") or "error" in reply,
+            "missing program must surface as a tool error",
+        )
+
+    def test_mcp_unknown_tool_still_reports_unknown_tool(self):
+        import mcp_server
+
+        reply = mcp_server.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 10,
+                "method": "tools/call",
+                "params": {"name": "not_a_tool", "arguments": {}},
+            }
+        )
+        self.assertEqual(reply["error"]["message"], "Unknown tool: not_a_tool")
 
 
 class DocsAndBoundaryTests(unittest.TestCase):

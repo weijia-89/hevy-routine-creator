@@ -9,12 +9,32 @@ const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, 'engine.js'), 'utf8');
 const ENGINE = new Function(src + '\nreturn ENGINE;')();
 
+const GENERATE_GOALS = ['hypertrophy', 'strength', 'endurance', 'health', 'maintain'];
+const GENERATE_EXPERIENCE = ['novice', 'experienced'];
+const GENERATE_AVAILABILITY = ['normal', 'reduced'];
+
+function requireGenerateProgram(input) {
+  if (!input.goal || input.sessionsPerWeek == null || !input.experience || !input.availability) {
+    throw new Error('generate_program requires goal, sessionsPerWeek, experience, and availability.');
+  }
+  if (!GENERATE_GOALS.includes(input.goal)) {
+    throw new Error('generate_program goal must be one of hypertrophy, strength, endurance, health, maintain.');
+  }
+  if (!GENERATE_EXPERIENCE.includes(input.experience)) {
+    throw new Error('generate_program experience must be novice or experienced.');
+  }
+  if (!GENERATE_AVAILABILITY.includes(input.availability)) {
+    throw new Error('generate_program availability must be normal or reduced.');
+  }
+  if (!Number.isInteger(input.sessionsPerWeek) || input.sessionsPerWeek < 1 || input.sessionsPerWeek > 6) {
+    throw new Error('generate_program sessionsPerWeek must be an integer from 1 to 6.');
+  }
+}
+
 const TOOLS = {
   generate_program: (args) => {
     const input = args || {};
-    if (!input.goal || input.sessionsPerWeek == null || !input.experience || !input.availability) {
-      throw new Error('generate_program requires goal, sessionsPerWeek, experience, and availability.');
-    }
+    requireGenerateProgram(input);
     return ENGINE.generateProgram(input);
   },
   audit_program: (args) => ENGINE.audit(args.program),
