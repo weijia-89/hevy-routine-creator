@@ -1193,6 +1193,72 @@ class McpServerTests(unittest.TestCase):
         self.assertFalse(result["dryRun"])
         self.assertEqual(calls, [("POST", "/v1/routines")])
 
+    def test_create_routine_tool_program_dry_run_reuses_program_path(self):
+        import mcp_server
+
+        calls = []
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            calls.append(method)
+            if method == "GET":
+                return {"exercise_templates": [
+                    {"id": "bench", "title": "Barbell bench press"},
+                    {"id": "row", "title": "Seated cable row"},
+                    {"id": "goblet", "title": "Goblet squat"},
+                    {"id": "pushup", "title": "Push-up"},
+                ], "page_count": 1}
+            raise AssertionError("POST ran without apply")
+
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(mcp_server.create_routine, "api_request", side_effect=fake_request):
+                result = mcp_server.create_routine_tool({"program": load_json(PROGRAM_PATH)})
+        self.assertTrue(result["dryRun"])
+        self.assertFalse(result["posted"])
+        self.assertTrue(result.get("program"))
+        self.assertNotIn("POST", calls)
+        self.assertIn("Health block", result.get("preview") or "")
+
+    def test_create_routine_tool_program_apply_true_posts_once_per_session(self):
+        import mcp_server
+
+        posts = []
+
+        def fake_request(method, path, api_key, body=None, max_retries=4):
+            if method == "GET":
+                return {"exercise_templates": [
+                    {"id": "bench", "title": "Barbell bench press"},
+                    {"id": "row", "title": "Seated cable row"},
+                    {"id": "goblet", "title": "Goblet squat"},
+                    {"id": "pushup", "title": "Push-up"},
+                ], "page_count": 1}
+            posts.append((method, path))
+            return {"routine": {"id": f"r{len(posts)}"}}
+
+        program = load_json(PROGRAM_PATH)
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", return_value="k"):
+            with mock.patch.object(mcp_server.create_routine, "api_request", side_effect=fake_request):
+                result = mcp_server.create_routine_tool({"program": program, "apply": True})
+        self.assertTrue(result["posted"])
+        self.assertFalse(result["dryRun"])
+        self.assertEqual(len(posts), len(program["sessions"]))
+        self.assertTrue(all(item == ("POST", "/v1/routines") for item in posts))
+
+    def test_create_routine_tool_program_rejects_key_argument_and_engine_errors_before_hevy(self):
+        import mcp_server
+
+        with self.assertRaises(ValueError):
+            mcp_server.create_routine_tool({"program": load_json(PROGRAM_PATH), "api_key": "nope"})
+
+        bad = load_json(PROGRAM_PATH)
+        bad["sessions"][0]["exercises"][0]["name"] = "Romanian deadlift"
+        bad["sessions"][0]["exercises"][0]["pattern"] = "hinge"
+        bad["sessions"][0]["exercises"][0]["muscle"] = "hamstrings"
+        with mock.patch.object(mcp_server.create_routine, "_get_api_key", side_effect=AssertionError("key read")):
+            with mock.patch.object(mcp_server.create_routine, "api_request", side_effect=AssertionError("Hevy GET")):
+                with self.assertRaises(ValueError) as raised:
+                    mcp_server.create_routine_tool({"program": bad})
+        self.assertIn("romanian deadlift", str(raised.exception).lower())
+
     def test_mcp_workouts_fixture_refuses_path_outside_tests_fixtures(self):
         import mcp_server
 

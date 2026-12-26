@@ -9,10 +9,13 @@ Educational example only -- not medical or training advice.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
 import sys
+import tempfile
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
 
@@ -146,13 +149,15 @@ def tool_list() -> list[dict[str, Any]]:
         },
         {
             "name": "create_routine",
-            "description": "Dry-run the example Hevy routine. POST only when apply is true.",
+            "description": "Dry-run the example Hevy routine, or a designer program when program is set. POST only when apply is true.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "apply": {"type": "boolean", "default": False},
                     "title": {"type": "string"},
                     "notes": {"type": "string"},
+                    "program": {"type": "object"},
+                    "overrides": {"type": "object"},
                 },
             },
         },
@@ -206,8 +211,46 @@ def parse_apply(arguments: dict[str, Any]) -> bool:
     raise ValueError("apply must be JSON true or JSON false.")
 
 
+def refuse_key_argument(arguments: dict[str, Any]) -> None:
+    for key in ("api_key", "apiKey", "HEVY_API_KEY", "hevyApiKey", "hevy_api_key"):
+        if key in arguments:
+            raise ValueError("HEVY_API_KEY stays in the environment.")
+
+
+def create_program_tool(arguments: dict[str, Any], apply: bool) -> dict[str, Any]:
+    program = arguments.get("program")
+    if not isinstance(program, dict):
+        raise ValueError("program must be a designer program object.")
+    overrides = arguments.get("overrides") or {}
+    if not isinstance(overrides, dict):
+        raise ValueError("overrides must be an object of exercise name to template id.")
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+        json.dump(program, handle)
+        path = handle.name
+    out = io.StringIO()
+    err = io.StringIO()
+    try:
+        with redirect_stdout(out), redirect_stderr(err):
+            code = create_routine.cmd_create_program(
+                path, apply, {str(name): str(tid) for name, tid in overrides.items()}
+            )
+    finally:
+        os.unlink(path)
+    if code != 0:
+        raise ValueError((err.getvalue() or out.getvalue() or "create_routine refused the program.").strip())
+    return {
+        "dryRun": not apply,
+        "posted": bool(apply),
+        "program": True,
+        "preview": out.getvalue(),
+    }
+
+
 def create_routine_tool(arguments: dict[str, Any]) -> dict[str, Any]:
     apply = parse_apply(arguments)
+    refuse_key_argument(arguments)
+    if arguments.get("program") not in (None, ""):
+        return create_program_tool(arguments, apply)
     api_key = create_routine._get_api_key()
     templates = create_routine.fetch_all_templates(api_key)
     title = arguments.get("title") or create_routine.DEFAULT_TITLE
