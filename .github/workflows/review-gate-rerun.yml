@@ -1,0 +1,28 @@
+# Re-run the review-gate job when a pull request comment is created or edited.
+# GitHub runs this workflow from the default branch after it is merged.
+name: Review gate rerun on pull request comment
+
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  rerun-review-gate:
+    if: github.event.issue.pull_request != null
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Rerun the review-gate job
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUM: ${{ github.event.issue.number }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/ci-pr-review-gate-rerun.sh
