@@ -772,6 +772,119 @@ class HevyWorkoutsTests(unittest.TestCase):
             self.assertEqual(code, 1, label)
             self.assertIn(needle.lower(), err.getvalue().lower(), label)
 
+    def test_csv_program_keeps_load_flags_and_refuses_short_or_bom_files_cleanly(self):
+        import create_routine
+
+        csv_text = (
+            "Format,hevy-routine-program/1\n"
+            "Name,Load check\n"
+            "Goal,hypertrophy\n"
+            "Experience,experienced\n"
+            "Availability,normal\n"
+            "Older floor,TRUE\n"
+            "Failure opt-in,FALSE\n"
+            "Sessions per week,1\n"
+            "\n"
+            "Session,Exercise,Pattern,Muscle,Synergists,Compound,Sets,Rep min,Rep max,Unit,RIR,Superset,Load,Load step,Last reps,Last RIR,Last load,Prev reps,Prev load,Next reps,Applied from\n"
+            "Day 1,Barbell bench press,push,chest,,TRUE,3,6,8,reps,2,,60,2.5,8; 8; 7,2,60,,,,\n"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+            handle.write(csv_text)
+            path = handle.name
+        try:
+            data = create_routine.load_program(path)
+        finally:
+            os.unlink(path)
+        exercise = data["sessions"][0]["exercises"][0]
+        self.assertEqual(exercise.get("load"), 60)
+        self.assertEqual(create_routine.session_sets(exercise)[0].get("weight_kg"), 60)
+        self.assertTrue(data.get("olderFloor"))
+        self.assertFalse(data.get("failureOptIn"))
+        self.assertTrue(exercise.get("compound"))
+
+        short = "Format,hevy-routine-program/1\nName,Short\nSessions per week,1\n\nSession,Exercise\nDay 1,Bench\n"
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+            handle.write(short)
+            short_path = handle.name
+        try:
+            with self.assertRaises(ValueError):
+                create_routine.load_program(short_path)
+            with mock.patch.object(create_routine, "_get_api_key", side_effect=AssertionError("key read")):
+                with redirect_stdout(io.StringIO()):
+                    code = create_routine.cmd_create_program(short_path, False, {})
+            self.assertEqual(code, 1)
+        finally:
+            os.unlink(short_path)
+
+        bom_csv = "\ufeff" + csv_text
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, encoding="utf-8") as handle:
+            handle.write(bom_csv)
+            bom_csv_path = handle.name
+        try:
+            bom_data = create_routine.load_program(bom_csv_path)
+        finally:
+            os.unlink(bom_csv_path)
+        self.assertEqual(bom_data["sessions"][0]["exercises"][0].get("load"), 60)
+
+        bom_json = '\ufeff{"format":"hevy-routine-program/1","name":"n","sessions":[{"name":"Day 1","exercises":[{"name":"Barbell bench press","sets":3}]}]}'
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as handle:
+            handle.write(bom_json)
+            bom_json_path = handle.name
+        try:
+            bom_json_data = create_routine.load_program(bom_json_path)
+        finally:
+            os.unlink(bom_json_path)
+        self.assertEqual(bom_json_data["name"], "n")
+
+    def test_weekly_review_accepts_designer_csv(self):
+        program = load_json(PROGRAM_PATH)
+        lines = [
+            "Format,hevy-routine-program/1",
+            f"Name,{program['name']}",
+            f"Goal,{program['goal']}",
+            f"Experience,{program['experience']}",
+            f"Availability,{program['availability']}",
+            f"Sessions per week,{program['sessionsPerWeek']}",
+            "",
+            "Session,Exercise,Pattern,Muscle,Synergists,Compound,Sets,Rep min,Rep max,Unit,RIR,Superset,Load,Load step,Last reps,Last RIR,Last load,Prev reps,Prev load,Next reps,Applied from",
+        ]
+        for session in program["sessions"]:
+            for ex in session["exercises"]:
+                pair = ex.get("pair") or ""
+                load = "" if ex.get("load") is None else ex.get("load")
+                lines.append(
+                    f"{session['name']},{ex['name']},{ex['pattern']},{ex['muscle']},,,"
+                    f"{ex['sets']},{ex['repMin']},{ex['repMax']},{ex.get('unit') or 'reps'},{ex['rir']},{pair},{load},,,,,,,,"
+                )
+        with tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False) as handle:
+            handle.write("\n".join(lines) + "\n")
+            path = handle.name
+        try:
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO / "weekly_review.py"),
+                    "--program",
+                    path,
+                    "--workouts-fixture",
+                    str(WORKOUTS_PATH),
+                    "--as-of",
+                    AS_OF,
+                    "--tz",
+                    "UTC",
+                ],
+                text=True,
+                capture_output=True,
+                cwd=str(REPO),
+                timeout=20,
+                check=False,
+            )
+        finally:
+            os.unlink(path)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertFalse(payload["posted"])
+
 
 class McpServerTests(unittest.TestCase):
     def start(self) -> subprocess.Popen:

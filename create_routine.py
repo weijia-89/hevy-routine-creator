@@ -384,8 +384,54 @@ def cmd_list_workouts(page: int) -> int:
 PAIR_IDS = {"A": 1, "B": 2, "C": 3}
 
 
+def _csv_text(text: str) -> str:
+    raw = str(text or "")
+    if len(raw) >= 2 and raw[0] == "'" and raw[1] in "=+-@":
+        return raw[1:]
+    return raw
+
+
+def _csv_bool(text: str) -> bool | None:
+    raw = str(text or "").strip().lower()
+    if raw == "true":
+        return True
+    if raw == "false":
+        return False
+    return None
+
+
 def _csv_list(text: str) -> list[str]:
-    return [part.strip() for part in str(text or "").split(";") if part.strip()]
+    raw = str(text or "")
+    parts: list[str] = []
+    current: list[str] = []
+    i = 0
+    while i < len(raw):
+        if raw[i] == "\\" and i + 1 < len(raw) and raw[i + 1] in ";\\":
+            current.append(raw[i + 1])
+            i += 2
+            continue
+        if raw[i] == ";":
+            part = "".join(current).strip()
+            if part:
+                parts.append(part)
+            current = []
+            i += 1
+            continue
+        current.append(raw[i])
+        i += 1
+    last = "".join(current).strip()
+    if last:
+        parts.append(last)
+    return parts
+
+
+def _csv_number(text: str) -> float | int | None:
+    raw = str(text or "").strip()
+    if raw == "":
+        return None
+    if "." in raw:
+        return float(raw)
+    return int(raw)
 
 
 def _csv_int(text: str) -> int | None:
@@ -396,9 +442,10 @@ def _csv_int(text: str) -> int | None:
 
 
 def parse_program_csv(text: str) -> dict[str, Any]:
-    rows = list(csv.reader(io.StringIO(text)))
+    rows = list(csv.reader(io.StringIO(str(text or "").lstrip("\ufeff"))))
     data: dict[str, Any] = {"sessions": []}
-    sessions: dict[str, dict[str, Any]] = {}
+    current: dict[str, Any] | None = None
+    session_break = False
     section = "settings"
     labels = {
         "Format": "format",
@@ -420,6 +467,8 @@ def parse_program_csv(text: str) -> dict[str, Any]:
     }
     for row in rows:
         if not row or all(not str(cell).strip() for cell in row):
+            if section == "exercises":
+                session_break = True
             continue
         if row[0] == "Session" and len(row) > 1 and row[1] == "Exercise":
             section = "exercises"
@@ -439,10 +488,11 @@ def parse_program_csv(text: str) -> dict[str, Any]:
             key = labels.get(row[0])
             if not key:
                 continue
-            raw = row[1] if len(row) > 1 else ""
+            raw = _csv_text(row[1] if len(row) > 1 else "")
             if key in {"olderFloor", "failureOptIn", "lowerBackOptions", "shoulderOptions"}:
-                if raw in {"true", "false"}:
-                    data[key] = raw == "true"
+                flag = _csv_bool(raw)
+                if flag is not None:
+                    data[key] = flag
             elif key in {"equipment", "avoid"}:
                 data[key] = _csv_list(raw)
             elif key == "minutesPerSession":
@@ -453,13 +503,15 @@ def parse_program_csv(text: str) -> dict[str, Any]:
                 data[key] = raw
             continue
         if section == "exercises":
-            session_name = row[0]
-            if session_name not in sessions:
-                session = {"name": session_name, "exercises": []}
-                sessions[session_name] = session
-                data["sessions"].append(session)
+            if len(row) < 12:
+                raise ValueError("CSV exercise row is missing required columns.")
+            session_name = _csv_text(row[0])
+            if current is None or session_break or current["name"] != session_name:
+                current = {"name": session_name, "exercises": []}
+                data["sessions"].append(current)
+            session_break = False
             exercise = {
-                "name": row[1],
+                "name": _csv_text(row[1]),
                 "pattern": row[2],
                 "muscle": row[3],
                 "sets": _csv_int(row[6]),
@@ -470,22 +522,41 @@ def parse_program_csv(text: str) -> dict[str, Any]:
             }
             if row[4]:
                 exercise["synergists"] = _csv_list(row[4])
-            if row[5] in {"true", "false"}:
-                exercise["compound"] = row[5] == "true"
+            flag = _csv_bool(row[5])
+            if flag is not None:
+                exercise["compound"] = flag
             if row[9]:
                 exercise["unit"] = row[9]
-            sessions[session_name]["exercises"].append(exercise)
+            if len(row) > 12:
+                load = _csv_number(row[12])
+                if load is not None:
+                    exercise["load"] = load
+            if len(row) > 13:
+                load_step = _csv_number(row[13])
+                if load_step is not None:
+                    exercise["loadStep"] = load_step
+            if len(row) > 14 and row[14]:
+                exercise["lastReps"] = [_csv_int(part) for part in _csv_list(row[14])]
+            if len(row) > 15:
+                last_rir = _csv_int(row[15])
+                if last_rir is not None:
+                    exercise["lastRir"] = last_rir
+            if len(row) > 16:
+                last_load = _csv_number(row[16])
+                if last_load is not None:
+                    exercise["lastLoad"] = last_load
+            current["exercises"].append(exercise)
     return data
 
 
 def load_program(path: str) -> dict[str, Any]:
-    with open(path, encoding="utf-8") as handle:
+    with open(path, encoding="utf-8-sig") as handle:
         text = handle.read()
     stripped = text.lstrip("\ufeff").lstrip()
     if stripped.startswith("{"):
-        data = json.loads(text)
+        data = json.loads(stripped)
     else:
-        data = parse_program_csv(text)
+        data = parse_program_csv(stripped)
     if not isinstance(data, dict) or data.get("format") != "hevy-routine-program/1":
         raise ValueError("It is not a hevy-routine-program/1 file.")
     sessions = data.get("sessions")
@@ -706,7 +777,7 @@ def main() -> int:
     )
     p_cr.add_argument("--title", default=DEFAULT_TITLE, help="Routine title (default: %(default)s).")
     p_cr.add_argument("--notes", default=DEFAULT_NOTES, help="Routine notes (default: example safety notes).")
-    p_cr.add_argument("--program", help="Path to a hevy-routine-program/1 JSON file exported from the designer.")
+    p_cr.add_argument("--program", help="Path to a hevy-routine-program/1 CSV or JSON file exported from the designer.")
 
     args = parser.parse_args()
     try:

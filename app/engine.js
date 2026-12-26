@@ -1277,8 +1277,15 @@ function programError(data) {
 }
 
 function csvCell(value) {
-  const text = value == null ? '' : String(value);
+  let text = value == null ? '' : String(value);
+  // Sheets treats a leading = + - @ as a formula. Prefix a quote on text cells only.
+  if (typeof value === 'string' && /^[=+\-@]/.test(text)) text = `'${text}`;
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function csvText(value) {
+  const text = value == null ? '' : String(value);
+  return /^'[=+\-@]/.test(text) ? text.slice(1) : text;
 }
 
 function csvRow(cells) {
@@ -1320,12 +1327,42 @@ function parseCsv(text) {
 }
 
 function listCell(value) {
-  return Array.isArray(value) ? value.join('; ') : '';
+  return Array.isArray(value)
+    ? value.map(part => String(part).replace(/\\/g, '\\\\').replace(/;/g, '\\;')).join('; ')
+    : '';
 }
 
 function parseListCell(text) {
-  const parts = String(text || '').split(';').map(part => part.trim()).filter(Boolean);
+  const raw = String(text || '');
+  const parts = [];
+  let current = '';
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === '\\' && (raw[i + 1] === ';' || raw[i + 1] === '\\')) {
+      current += raw[i + 1];
+      i += 1;
+      continue;
+    }
+    if (raw[i] === ';') {
+      const part = current.trim();
+      if (part) parts.push(part);
+      current = '';
+      continue;
+    }
+    current += raw[i];
+  }
+  const last = current.trim();
+  if (last) parts.push(last);
   return parts.length ? parts : undefined;
+}
+
+function parseLogCell(text) {
+  const raw = text == null ? '' : String(text).trim();
+  if (!raw) return undefined;
+  if (raw.includes(',')) {
+    const parts = raw.split(',').map(part => part.trim());
+    if (parts.length && parts.every(part => /^-?\d+$/.test(part))) return parts.map(Number);
+  }
+  return parseNumberCell(raw);
 }
 
 function parseNumberCell(text) {
@@ -1341,8 +1378,9 @@ function parseIntCell(text) {
 }
 
 function parseBoolCell(text) {
-  if (text === 'true') return true;
-  if (text === 'false') return false;
+  const raw = String(text == null ? '' : text).trim().toLowerCase();
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
   return text === '' || text == null ? undefined : text;
 }
 
@@ -1385,13 +1423,16 @@ function programToCsv(program) {
   for (const [label, key] of CSV_SETTING_ROWS) {
     let value = program[key];
     if (key === 'format') value = 'hevy-routine-program/1';
-    if (Array.isArray(value)) value = value.join('; ');
+    if (Array.isArray(value)) value = listCell(value);
     if (typeof value === 'boolean') value = value ? 'true' : 'false';
     lines.push(csvRow([label, value == null ? '' : value]));
   }
   lines.push('');
   lines.push(csvRow(CSV_EXERCISE_HEADER));
+  let wroteSession = false;
   for (const session of program.sessions || []) {
+    if (wroteSession) lines.push('');
+    wroteSession = true;
     for (const ex of session.exercises || []) {
       lines.push(csvRow([
         session.name, ex.name, ex.pattern, ex.muscle, listCell(ex.synergists),
@@ -1424,10 +1465,14 @@ function programToCsv(program) {
 function parseProgramCsv(text) {
   const rows = parseCsv(text);
   const data = { format: null, sessions: [] };
-  const sessions = new Map();
+  let currentSession = null;
+  let sessionBreak = false;
   let section = 'settings';
   for (const row of rows) {
-    if (!row.length || row.every(cell => String(cell).trim() === '')) continue;
+    if (!row.length || row.every(cell => String(cell).trim() === '')) {
+      if (section === 'exercises') sessionBreak = true;
+      continue;
+    }
     if (row[0] === 'Session' && row[1] === 'Exercise') { section = 'exercises'; continue; }
     if (row[0] === 'Muscle' && row[1] === 'Weekly sets') { section = 'totals'; continue; }
     if (row[0] === 'Trim session') { section = 'trims'; data.trims = []; continue; }
@@ -1436,7 +1481,7 @@ function parseProgramCsv(text) {
       const found = CSV_SETTING_ROWS.find(([label]) => label === row[0]);
       if (!found) continue;
       const key = found[1];
-      const raw = row[1] == null ? '' : row[1];
+      const raw = csvText(row[1] == null ? '' : row[1]);
       if (key === 'olderFloor' || key === 'failureOptIn' || key === 'lowerBackOptions' || key === 'shoulderOptions') {
         const flag = parseBoolCell(raw);
         if (flag !== undefined) data[key] = flag;
@@ -1452,14 +1497,14 @@ function parseProgramCsv(text) {
       continue;
     }
     if (section === 'exercises') {
-      const sessionName = row[0];
-      if (!sessions.has(sessionName)) {
-        const session = { name: sessionName, exercises: [] };
-        sessions.set(sessionName, session);
-        data.sessions.push(session);
+      const sessionName = csvText(row[0]);
+      if (!currentSession || sessionBreak || currentSession.name !== sessionName) {
+        currentSession = { name: sessionName, exercises: [] };
+        data.sessions.push(currentSession);
       }
+      sessionBreak = false;
       const ex = {
-        name: row[1],
+        name: csvText(row[1]),
         pattern: row[2],
         muscle: row[3],
         sets: parseIntCell(row[6]),
@@ -1490,7 +1535,7 @@ function parseProgramCsv(text) {
       const nextReps = parseRepCell(row[19]);
       if (nextReps) ex.nextReps = nextReps;
       if (row[20]) ex.appliedFrom = row[20];
-      sessions.get(sessionName).exercises.push(ex);
+      currentSession.exercises.push(ex);
       continue;
     }
     if (section === 'trims') {
@@ -1499,7 +1544,7 @@ function parseProgramCsv(text) {
     }
     if (section === 'log') {
       data.progressionLog.push({
-        exercise: row[0], field: row[1], from: parseNumberCell(row[2]), to: parseNumberCell(row[3]),
+        exercise: csvText(row[0]), field: row[1], from: parseLogCell(row[2]), to: parseLogCell(row[3]),
         reason: row[4], brief: row[5]
       });
     }
