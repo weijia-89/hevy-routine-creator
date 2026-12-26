@@ -1,0 +1,122 @@
+{
+  "format": "hevy-routine-program/1",
+  "name": "Health block",
+  "goal": "health",
+  "sessionsPerWeek": 3,
+  "experience": "experienced",
+  "availability": "normal",
+  "olderFloor": true,
+  "failureOptIn": false,
+  "priorityMuscle": "",
+  "equipment": ["barbell", "dumbbell", "bench", "machine"],
+  "avoid": [],
+  "minutesPerSession": null,
+  "trims": [],
+  "scheme": "double-progression",
+  "progressionLog": [],
+  "sessions": [
+    {
+      "name": "Session 1",
+      "exercises": [
+        {
+          "name": "Barbell bench press",
+          "pattern": "push",
+          "muscle": "chest",
+          "synergists": ["triceps", "shoulders"],
+          "compound": true,
+          "sets": 3,
+          "repMin": 8,
+          "repMax": 12,
+          "unit": "reps",
+          "rir": 2,
+          "pair": null,
+          "load": 60,
+          "loadStep": 2.5
+        },
+        {
+          "name": "Seated cable row",
+          "pattern": "pull",
+          "muscle": "back",
+          "synergists": ["biceps"],
+          "compound": true,
+          "sets": 3,
+          "repMin": 8,
+          "repMax": 12,
+          "unit": "reps",
+          "rir": 2,
+          "pair": null,
+          "load": 50,
+          "loadStep": 2.5
+        },
+        {
+          "name": "Goblet squat",
+          "pattern": "squat",
+          "muscle": "quads",
+          "synergists": ["glutes"],
+          "compound": true,
+          "sets": 3,
+          "repMin": 8,
+          "repMax": 12,
+          "unit": "reps",
+          "rir": 2,
+          "pair": null,
+          "load": 24,
+          "loadStep": 2
+        },
+        {
+          "name": "Push-up",
+          "pattern": "push",
+          "muscle": "chest",
+          "synergists": ["triceps"],
+          "compound": true,
+          "sets": 2,
+          "repMin": 8,
+          "repMax": 15,
+          "unit": "reps",
+          "rir": 2,
+          "pair": null
+        }
+      ]
+    },
+    {
+      "name": "Session 2",
+      "exercises": [
+        {
+          "name": "Barbell bench press",
+          "pattern": "push",
+          "muscle": "chest",
+          "synergists": ["triceps", "shoulders"],
+          "compound": true,
+          "sets": 3,
+          "repMin": 8,
+          "repMax": 12,
+          "unit": "reps",
+          "rir": 2,
+          "pair": null,
+          "load": 60,
+          "loadStep": 2.5
+        }
+      ]
+    },
+    {
+      "name": "Session 3",
+      "exercises": [
+        {
+          "name": "Barbell bench press",
+          "pattern": "push",
+          "muscle": "chest",
+          "synergists": ["triceps", "shoulders"],
+          "compound": true,
+          "sets": 3,
+          "repMin": 8,
+          "repMax": 12,
+          "unit": "reps",
+          "rir": 2,
+          "pair": null,
+          "load": 60,
+          "loadStep": 2.5
+        }
+      ]
+    }
+  ]
+}

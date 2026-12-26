@@ -113,6 +113,38 @@ Decision record: `docs/adr/2026-12-25-engine-owns-training-decisions.md`.
 
 The designer in `app/` can reorder sessions and exercises. Import is refused when the file is incomplete. The library includes brief 08–10 resistance options; the engine never assesses injuries. Apply progression uses last-session reps you enter; double progression adds reps, then load. Session marks, a forgiven streak, an if-then plan, and schedule-fit presets stay in the browser. Marks use a separate local record from the program file.
 
+## Live agent
+
+The engine still owns sets, loads, and RIR. An MCP client may pick tools and write coaching language. Paste `docs/agent-prompt.md` into the client, or let the server return that prompt on initialize.
+
+Start the stdio MCP server:
+
+```bash
+python3 mcp_server.py
+```
+
+Grade last week's Hevy logs and propose the next program block. This command does not POST a routine:
+
+```bash
+python3 weekly_review.py --program path/to/program.json
+```
+
+Offline fixture review:
+
+```bash
+python3 weekly_review.py --program tests/fixtures/program-health.json --workouts-fixture tests/fixtures/workouts-week.json --as-of 2026-12-25 --tz UTC
+```
+
+List one page of workouts:
+
+```bash
+python3 create_routine.py list-workouts
+```
+
+Creating a Hevy routine still needs `python3 create_routine.py create --apply`, or the MCP `create_routine` tool with `apply` true. `HEVY_API_KEY` stays in the environment.
+
+Not medical or training advice. Persistent or worsening symptoms route to a qualified professional; the engine never assesses injuries.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
