@@ -27,6 +27,9 @@ LIABILITY = (
     "qualified professional; the engine never assesses injuries."
 )
 SHAME = ("shame", "lazy", "guilt", "streak broken", "you missed")
+DIET = ("diet", "calorie", "weight loss", "body fat", "macros")
+DIAGNOSIS = ("diagnos", "you have an injury", "medical advice")
+QA_SECRET = "phase4-secret-do-not-leak-9f3a"
 AS_OF = "2026-12-25"
 REQUIRED_TOOLS = {
     "generate_program",
@@ -283,6 +286,8 @@ class WeeklyReviewTests(unittest.TestCase):
         proposed = exercise_named(out["proposedProgram"], "Seated cable row")
         self.assertNotIn("lastReps", filled)
         self.assertNotIn("lastRir", filled)
+        self.assertNotIn("lastLoad", filled)
+        self.assertNotIn("appliedFrom", filled)
         self.assertEqual(proposed["load"], 50)
         self.assertTrue(any("Seated cable row" in gap and "set" in gap.lower() for gap in out["gaps"]))
 
@@ -419,6 +424,67 @@ class WeeklyReviewTests(unittest.TestCase):
         self.assertFalse(payload["posted"])
         self.assertIn("proposedProgram", payload)
         self.assertEqual(payload["liability"], LIABILITY)
+
+    def test_cli_fixture_review_works_without_api_key(self):
+        env = {key: value for key, value in os.environ.items() if key != "HEVY_API_KEY"}
+        env["TZ"] = "UTC"
+        proc = subprocess.run(
+            [
+                sys.executable,
+                str(REPO / "weekly_review.py"),
+                "--program",
+                str(PROGRAM_PATH),
+                "--workouts-fixture",
+                str(WORKOUTS_PATH),
+                "--as-of",
+                AS_OF,
+                "--tz",
+                "UTC",
+            ],
+            text=True,
+            capture_output=True,
+            cwd=str(REPO),
+            timeout=20,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertFalse(payload["posted"])
+        self.assertEqual(payload["proposedProgram"]["format"], "hevy-routine-program/1")
+        self.assertEqual(payload["liability"], LIABILITY)
+
+    def test_weekly_review_copy_stays_off_shame_diet_and_diagnosis(self):
+        out = self.review()
+        blob = json.dumps(out).lower()
+        for word in SHAME + DIET + DIAGNOSIS:
+            self.assertNotIn(word, blob)
+        self.assertEqual(out["liability"], LIABILITY)
+        self.assertIn(LIABILITY, json.dumps(out))
+
+    def test_proposal_invokes_engine_apply_progression(self):
+        import weekly_review
+
+        calls = []
+        filled_holder = {}
+
+        def fake_engine(tool, arguments):
+            calls.append(tool)
+            filled_holder["program"] = arguments["program"]
+            return arguments["program"]
+
+        with mock.patch.object(weekly_review, "call_engine", side_effect=fake_engine):
+            out = weekly_review.review_week(
+                program=load_json(PROGRAM_PATH),
+                workouts_payload=load_json(WORKOUTS_PATH),
+                as_of=AS_OF,
+                tz_name="UTC",
+            )
+        self.assertEqual(calls, ["apply_progression"])
+        self.assertEqual(planned_sets(out["proposedProgram"]), planned_sets(load_json(PROGRAM_PATH)))
+        self.assertFalse(out["posted"])
+        bench = exercise_named(filled_holder["program"], "Barbell bench press")
+        self.assertEqual(bench["lastReps"], [12, 12, 12])
 
 
 class HevyWorkoutsTests(unittest.TestCase):
@@ -840,6 +906,163 @@ class McpServerTests(unittest.TestCase):
             }
         )
         self.assertEqual(reply["error"]["message"], "Unknown tool: not_a_tool")
+
+    def test_mcp_stdio_generate_program_rejects_empty_and_unknown_goal(self):
+        proc = self.start()
+        try:
+            self.handshake(proc)
+            empty = self.rpc(
+                proc,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 11,
+                    "method": "tools/call",
+                    "params": {"name": "generate_program", "arguments": {}},
+                },
+            )
+            self.assertTrue(empty["result"]["isError"])
+            self.assertIn("requires goal, sessionsPerWeek, experience, and availability", empty["result"]["content"][0]["text"])
+            self.assertNotIn("hevy-routine-program/1", empty["result"]["content"][0]["text"])
+            unknown = self.rpc(
+                proc,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 12,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "generate_program",
+                        "arguments": self.health_generate_args(goal="not-a-goal"),
+                    },
+                },
+            )
+            self.assertTrue(unknown["result"]["isError"])
+            self.assertIn("goal", unknown["result"]["content"][0]["text"].lower())
+            self.assertNotIn("hevy-routine-program/1", unknown["result"]["content"][0]["text"])
+        finally:
+            if proc.stdin:
+                proc.stdin.close()
+            if proc.stdout:
+                proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
+            proc.kill()
+            proc.wait(timeout=5)
+
+    def test_mcp_secret_never_appears_in_stdio_output(self):
+        env = {**os.environ, "HEVY_API_KEY": QA_SECRET}
+        proc = subprocess.Popen(
+            [sys.executable, str(REPO / "mcp_server.py")],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=str(REPO),
+            env=env,
+        )
+        blobs = []
+        try:
+            assert proc.stdin is not None and proc.stdout is not None
+            for message in (
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-11-25",
+                        "capabilities": {},
+                        "clientInfo": {"name": "phase4-test", "version": "0"},
+                    },
+                },
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+                {
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "generate_program",
+                        "arguments": self.health_generate_args(),
+                    },
+                },
+                {
+                    "jsonrpc": "2.0",
+                    "id": 4,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "weekly_review",
+                        "arguments": {
+                            "program": load_json(PROGRAM_PATH),
+                            "workoutsFixture": str(WORKOUTS_PATH),
+                            "asOf": AS_OF,
+                        },
+                    },
+                },
+            ):
+                proc.stdin.write(json.dumps(message) + "\n")
+                proc.stdin.flush()
+                if "id" not in message:
+                    continue
+                line = proc.stdout.readline()
+                self.assertTrue(line, "MCP server wrote no stdout response")
+                blobs.append(line)
+            listed = json.loads(blobs[1])
+            schema_blob = json.dumps(listed).lower()
+            self.assertNotIn("api_key", schema_blob)
+            self.assertNotIn("hevy_api_key", schema_blob)
+        finally:
+            if proc.stdin:
+                proc.stdin.close()
+            stderr = proc.stderr.read() if proc.stderr else ""
+            if proc.stdout:
+                proc.stdout.close()
+            if proc.stderr:
+                proc.stderr.close()
+            proc.kill()
+            proc.wait(timeout=5)
+        stdout = "".join(blobs)
+        self.assertNotIn(QA_SECRET, stdout)
+        self.assertNotIn(QA_SECRET, stderr)
+
+    def test_mcp_error_scrubs_hevy_api_key(self):
+        import mcp_server
+
+        def boom(api_key, page=1):
+            raise RuntimeError(f"HTTP 401 key={QA_SECRET}")
+
+        with mock.patch.dict(os.environ, {"HEVY_API_KEY": QA_SECRET}):
+            with mock.patch.object(mcp_server.create_routine, "fetch_workouts_page", side_effect=boom):
+                reply = mcp_server.handle(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": 13,
+                        "method": "tools/call",
+                        "params": {"name": "list_workouts", "arguments": {"page": 1}},
+                    }
+                )
+        blob = json.dumps(reply)
+        self.assertTrue(reply["result"]["isError"])
+        self.assertNotIn(QA_SECRET, blob)
+        self.assertIn("[REDACTED]", blob)
+
+    def test_mcp_workouts_fixture_refuses_path_traversal(self):
+        import mcp_server
+
+        outside = REPO / "tests" / "qa-traversal-workouts.json"
+        outside.write_text(WORKOUTS_PATH.read_text(encoding="utf-8"), encoding="utf-8")
+        traversal = str(FIXTURES / ".." / "qa-traversal-workouts.json")
+        try:
+            with self.assertRaises(ValueError) as raised:
+                mcp_server.weekly_review_tool(
+                    {
+                        "program": load_json(PROGRAM_PATH),
+                        "workoutsFixture": traversal,
+                        "asOf": AS_OF,
+                    }
+                )
+            self.assertEqual(str(raised.exception), "workoutsFixture must stay under tests/fixtures/.")
+        finally:
+            if outside.exists():
+                outside.unlink()
 
 
 class DocsAndBoundaryTests(unittest.TestCase):
