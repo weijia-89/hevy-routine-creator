@@ -135,7 +135,7 @@ python3 mcp_server.py
 Grade last week's Hevy logs and propose the next program block. This command does not POST a routine:
 
 ```bash
-python3 weekly_review.py --program path/to/program.json
+python3 weekly_review.py --program path/to/exported-routine.csv
 ```
 
 Offline fixture review:

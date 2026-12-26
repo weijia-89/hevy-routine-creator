@@ -300,13 +300,13 @@ def load_live_workouts(as_of: date, tz) -> dict[str, Any]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Grade last week's Hevy logs and propose the next program block.")
-    parser.add_argument("--program", required=True, help="Path to a hevy-routine-program/1 JSON file.")
+    parser.add_argument("--program", required=True, help="Path to a hevy-routine-program/1 CSV or JSON file.")
     parser.add_argument("--workouts-fixture", help="Offline workouts JSON. Omit to GET /v1/workouts.")
     parser.add_argument("--as-of", help="Window end date YYYY-MM-DD. Default: today.")
     parser.add_argument("--tz", default="local", help="Timezone for local dates. Use UTC in tests.")
     args = parser.parse_args()
     try:
-        program = json.loads(Path(args.program).read_text(encoding="utf-8"))
+        program = create_routine.load_program(args.program)
         tz_name = "UTC" if args.tz == "UTC" else args.tz
         tz = _tz(None if tz_name == "local" else tz_name)
         as_of_date = parse_as_of(args.as_of, tz)

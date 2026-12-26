@@ -649,6 +649,41 @@ test('export writes a Google Sheets CSV of the full routine and import reads it 
   assert.equal(ENGINE.programError(ENGINE.parseProgramText(JSON.stringify(program))), null);
 });
 
+test('CSV round-trip keeps duplicate session names, Sheets flags, log arrays, avoid semicolons, and formula names', () => {
+  const program = generateProgram({ ...base, equipment: FULL });
+  program.sessions[0].name = 'Day';
+  program.sessions[1].name = 'Day';
+  program.olderFloor = true;
+  program.failureOptIn = false;
+  program.avoid = ['Face pull; band'];
+  program.sessions[0].exercises[0].name = '=1+1';
+  program.sessions[0].exercises[0].compound = true;
+  program.progressionLog = [{ exercise: 'Bench Press', field: 'nextReps', from: [12, 12, 12], to: [12, 12, 13], reason: 'add reps', brief: '02' }];
+  const csv = ENGINE.programToCsv(program);
+  assert.match(csv, /'=1\+1|'=1\+1/);
+  const parsed = ENGINE.parseProgramText(csv);
+  assert.equal(parsed.sessions.length, program.sessions.length);
+  assert.deepEqual(parsed.sessions.map(session => session.name), program.sessions.map(session => session.name));
+  assert.equal(parsed.sessions[0].exercises[0].name, '=1+1');
+  assert.equal(parsed.olderFloor, true);
+  assert.equal(parsed.failureOptIn, false);
+  assert.equal(parsed.sessions[0].exercises[0].compound, true);
+  assert.deepEqual(parsed.avoid, ['Face pull; band']);
+  assert.deepEqual(parsed.progressionLog[0].from, [12, 12, 12]);
+  assert.deepEqual(parsed.progressionLog[0].to, [12, 12, 13]);
+
+  const sheets = csv
+    .replace(/,true,/g, ',TRUE,')
+    .replace(/,false,/g, ',FALSE,')
+    .replace(/^Older floor,true$/m, 'Older floor,TRUE')
+    .replace(/^Failure opt-in,false$/m, 'Failure opt-in,FALSE');
+  const fromSheets = ENGINE.parseProgramText(sheets);
+  assert.equal(fromSheets.olderFloor, true);
+  assert.equal(fromSheets.failureOptIn, false);
+  assert.equal(fromSheets.sessions[0].exercises[0].compound, true);
+  assert.equal(ENGINE.programError(fromSheets), null);
+});
+
 // --- settings UI -------------------------------------------------------------
 
 test('UI: a stored program that fails the check is reported and kept, not overwritten', () => {
