@@ -1921,6 +1921,18 @@ test('generateProgram rejects missing or unknown experience and availability', (
   assert.throws(() => generateProgram({ ...base, availability: 'vacation' }), /availability|normal|reduced/i);
 });
 
+test('generateProgram rejects missing or out-of-range sessionsPerWeek', () => {
+  const missing = { ...base };
+  delete missing.sessionsPerWeek;
+  assert.throws(() => generateProgram(missing), /sessionsPerWeek|1 to 6/i);
+  for (const value of [0, 7, 2.5, '3', null]) {
+    assert.throws(() => generateProgram({ ...base, sessionsPerWeek: value }), /sessionsPerWeek|1 to 6/i, String(value));
+  }
+  const program = generateProgram({ ...base, sessionsPerWeek: 3 });
+  assert.equal(program.sessions.length, 3);
+  assert.equal(ENGINE.programError(program), null);
+});
+
 test('fromLibrary throws Unknown exercise id for an unknown id', () => {
   assert.throws(() => ENGINE.fromLibrary('nope', 'hypertrophy'), /Unknown exercise id/);
 });
@@ -2041,6 +2053,10 @@ test('CI runs create_routine self-test and a 375px overflow check', () => {
   assert(/create_routine\.py self-test/.test(workflow), workflow);
   const critical = read('tests', 'e2e', 'critical.spec.js') + read('tests', 'e2e', 'qa-hrer2-library.spec.js');
   assert(/375px[\s\S]{0,400}@critical|@critical[\s\S]{0,400}375/.test(critical) || /playwright\/cli\.js" test --config=app\/tests\/e2e\/playwright.config.js\s*$/.test(workflow), workflow);
+  const designer = read('tests', 'e2e', 'designer-corrections.spec.js');
+  const titles = designer.match(/^test\(/gm) || [];
+  assert(titles.length >= 8, designer);
+  assert.equal((designer.match(/@critical/g) || []).length, titles.length, designer);
 });
 
 test('dumbbell-only and barbell-without-bench keep a chest press when Overhead press is owned', () => {

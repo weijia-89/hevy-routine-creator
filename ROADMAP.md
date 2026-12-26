@@ -16,8 +16,8 @@ in the same change.
 
 First user: an experienced lifter who is getting older and wants to stay
 healthy without overexerting. Default effort stays short of failure. Volume
-does not rise to chase a growth claim. The user may turn on the higher
-reduced-week floor. The engine never diagnoses age.
+does not rise to chase a growth claim. The higher reduced-week floor is on
+by default, and the user can turn it off. The engine never diagnoses age.
 
 Tests lock a training rule or a user-visible result. A test that only restates
 a label does not ship. Generation stays deterministic for the same inputs.

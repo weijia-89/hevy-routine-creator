@@ -749,7 +749,10 @@ function generateProgram(settings) {
   if (settings.availability !== 'normal' && settings.availability !== 'reduced') {
     throw new Error('generateProgram availability must be normal or reduced.');
   }
-  const requested = clamp(settings.sessionsPerWeek, 1, 6);
+  if (!Number.isInteger(settings.sessionsPerWeek) || settings.sessionsPerWeek < 1 || settings.sessionsPerWeek > 6) {
+    throw new Error('generateProgram sessionsPerWeek must be an integer from 1 to 6.');
+  }
+  const requested = settings.sessionsPerWeek;
   let lib = generateLib(settings);
   const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
   const n = onFloor ? clamp(requested, 1, 2) : requested;
