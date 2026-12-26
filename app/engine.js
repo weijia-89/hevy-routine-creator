@@ -407,7 +407,9 @@ function audit(program) {
 
   // -- Weekly volume per muscle (brief 02) --------------------------------
   const snack = program.sessionLength === 'snack';
-  if (snack && !reduced) {
+  const onFloor = maintain || reduced;
+  // Snack-volume copy is for true snack layouts; floor-path snacks still audit maintain and reduced.
+  if (snack && !onFloor) {
     notes.push({ level: 'info', text: 'Snack volume is intentionally low.' });
   } else if (!reduced) {
     for (const m of MUSCLES) {
@@ -415,7 +417,7 @@ function audit(program) {
       const label = m.charAt(0).toUpperCase() + m.slice(1);
       const bandText = `${band[0]}-${band[1]}`;
       if (v === 0) {
-        if (!maintain) notes.push({ level: 'flag', text: `${label}: 0 sets per week. Reason: ${whyUntrained(program, m)}.` });
+        if (!maintain || m === 'hamstrings') notes.push({ level: 'flag', text: `${label}: 0 sets per week. Reason: ${whyUntrained(program, m)}.` });
         continue;
       }
       if (maintain) {
@@ -724,10 +726,15 @@ function resolvedMinutes(settings) {
 
 function generateProgram(settings) {
   const n = clamp(settings.sessionsPerWeek, 1, 6);
-  const lib = generateLib(settings);
+  let lib = generateLib(settings);
+  const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
+  // Dumbbell floors have no auto hamstring hinge; Nordic is the owned fallback, not RDL.
+  if (onFloor && !lib.some(e => e.muscle === 'hamstrings')) {
+    const nordic = EXERCISE_LIBRARY.find(e => e.id === 'nordic');
+    if (nordic && isOwned(settings, nordic) && !isAvoided(settings, nordic)) lib = lib.concat([nordic]);
+  }
   requirePatternCoverage(lib);
   const minutes = resolvedMinutes(settings);
-  const onFloor = settings.goal === 'maintain' || settings.availability === 'reduced';
   // Maintain and reduced weeks keep the floor path even when the session is a snack.
   const sessions = onFloor
     ? floorSessions(settings, n, lib)
@@ -843,9 +850,9 @@ function floorSessions(settings, n, lib) {
   const a = Math.ceil(sp / 2);
   const b = Math.floor(sp / 2);
   const layout = n === 1
-    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['deadlift', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
+    ? [[['bench', sp], ['row', 1], ['pulldown', 1], ['squat', sp], ['deadlift', sp], ['hipthrust', sp], ['crunch', sp], ['curl', 1], ['pushdown', 1], ['latraise', 1]]]
     : [[['bench', a], ['row', a], ['squat', a], ['deadlift', b], ['crunch', a], ['latraise', 1]],
-      [['incline', b], ['pulldown', b], ['squat', b], ['legcurl', a], ['deadbug', b], ['curl', 1], ['pushdown', 1]]];
+      [['incline', b], ['pulldown', b], ['squat', b], ['legcurl', a], ['hipthrust', a], ['deadbug', b], ['curl', 1], ['pushdown', 1]]];
 
   return layout.map((slots, i) => {
     const exercises = [];
@@ -862,6 +869,16 @@ function floorSessions(settings, n, lib) {
       if (entry) exercises.push(makeExercise(entry, settings.goal, { sets }));
       else inSession(pool[0]).sets += sets;
     }
+    const used = new Set(exercises.map(e => e.name));
+    const addOption = ids => {
+      const entry = lib.find(e => ids.includes(e.id) && !used.has(e.name));
+      if (!entry) return;
+      used.add(entry.name);
+      exercises.push(makeExercise(entry, settings.goal, { sets: 2 }));
+    };
+    // Enabled toggles add one library option from that set.
+    if (settings.lowerBackOptions) addOption(LOWER_BACK_OPTION_IDS);
+    if (settings.shoulderOptions) addOption(SHOULDER_OPTION_IDS);
     return { name: `Session ${i + 1}`, exercises };
   });
 }

@@ -1689,7 +1689,11 @@ test('default 45-minute weekly table still flags muscles below the growth band',
   const page = openPage();
   page.generate();
   const table = page.text('program-area');
-  assert(/below productive band|below the growth floor/.test(table), table);
+  assert(/biceps 5\.5 below productive band 10-20/.test(table), table);
+  assert(/triceps 7\.5 below productive band 10-20/.test(table), table);
+  assert(/hamstrings 9\.5 below productive band 10-20/.test(table), table);
+  assert(/calves 3 below the growth floor of 4/.test(table), table);
+  assert(/core 4 below productive band 10-20/.test(table), table);
 });
 
 test('snack radio label keeps a short session and does not promise supersets', () => {
@@ -1702,7 +1706,7 @@ test('snack radio label keeps a short session and does not promise supersets', (
 
 test('snack plus reduced week or maintain keeps the floor path', () => {
   const reduced = generateProgram({ ...base, equipment: FULL, sessionLength: 'snack', availability: 'reduced', olderFloor: true });
-  assert(reduced.sessions.length <= 2, `reduced snack built ${reduced.sessions.length} sessions`);
+  assert.equal(reduced.sessions.length, 2, `reduced snack built ${reduced.sessions.length} sessions`);
   const reducedPatterns = ENGINE.weeklyPatternTotals(reduced);
   for (const p of ['push', 'pull', 'squat', 'hinge', 'core']) {
     assert(reducedPatterns[p] <= 5, `${p} snack+reduced is ${reducedPatterns[p]}, still on the snack volume path`);
@@ -1710,9 +1714,10 @@ test('snack plus reduced week or maintain keeps the floor path', () => {
   assert(!noteTexts(reduced).some(t => /6 sets this week is above the reduced-week floor/.test(t)), noteTexts(reduced).join(' | '));
 
   const maintain = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionLength: 'snack' });
-  assert(maintain.sessions.length <= 2, `maintain snack built ${maintain.sessions.length} sessions`);
-  const ham = muscleSets(maintain.sessions).hamstrings || 0;
-  assert(ham <= 6, `maintain snack hamstrings ${ham} looks like growth snack volume`);
+  assert.equal(maintain.sessions.length, 2, `maintain snack built ${maintain.sessions.length} sessions`);
+  const totals = muscleSets(maintain.sessions);
+  assert((totals.hamstrings || 0) >= 2, `maintain snack hamstrings ${totals.hamstrings}`);
+  assert((totals.glutes || 0) >= 2, `maintain snack glutes ${totals.glutes}`);
 });
 
 test('snack generate places one enabled movement option from each toggle that is on', () => {
@@ -1725,10 +1730,16 @@ test('snack generate places one enabled movement option from each toggle that is
 test('maintain floor layout keeps a hamstring-primary hinge so hamstrings reach the 2-set floor', () => {
   for (const sessionsPerWeek of [1, 2, 3]) {
     const program = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionsPerWeek, sessionLength: 'shorter' });
-    const ham = muscleSets(program.sessions).hamstrings || 0;
+    const totals = muscleSets(program.sessions);
+    const ham = totals.hamstrings || 0;
+    const glu = totals.glutes || 0;
+    assert.equal(program.sessions.length, sessionsPerWeek === 1 ? 1 : 2, `${sessionsPerWeek} requested built ${program.sessions.length}`);
     assert(ham >= 2, `${sessionsPerWeek} sessions: hamstrings ${ham}`);
+    assert(glu >= 2, `${sessionsPerWeek} sessions: glutes ${glu}`);
     assert(!noteTexts(program).some(t => /^Hamstrings: .*below the maintenance range/.test(t)), noteTexts(program).join(' | '));
+    assert(!noteTexts(program).some(t => /^Glutes: .*below the maintenance range/.test(t)), noteTexts(program).join(' | '));
     assert(allNames(program).some(n => /deadlift|leg curl|nordic curl|good morning/i.test(n)), allNames(program).join());
+    assert(allNames(program).some(n => /hip thrust/i.test(n)), allNames(program).join());
   }
 });
 
@@ -1737,7 +1748,68 @@ test('bodyweight snack picks a hamstring hinge when one is in the library', () =
   const generated = allNames(snack);
   assert(generated.some(n => /nordic curl/i.test(n)), generated.join());
   const ham = muscleSets(snack.sessions).hamstrings || 0;
-  assert(ham > 0, `bodyweight snack hamstrings ${ham}: ${generated.join()}`);
+  assert.equal(snack.sessions.length, 3);
+  assert.equal(ham, 6, `bodyweight snack hamstrings ${ham}: ${generated.join()}`);
+});
+
+test('snack plus maintain still runs maintenance muscle checks', () => {
+  const snackMaintain = generateProgram({ ...base, goal: 'maintain', equipment: FULL, sessionLength: 'snack' });
+  const texts = noteTexts(snackMaintain);
+  const glu = muscleSets(snackMaintain.sessions).glutes || 0;
+  assert.equal(snackMaintain.sessions.length, 2);
+  assert(!texts.some(t => /snack volume is intentionally low/i.test(t)), texts.join(' | '));
+  assert(glu >= 2 || texts.some(t => /^Glutes: .*below the maintenance range/.test(t)), `glutes ${glu}: ${texts.join(' | ')}`);
+});
+
+test('snack plus maintain weekly table shows maintenance status, not blank snack cells', () => {
+  const page = openPage();
+  page.choose('goal', 'maintain');
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
+  page.generate();
+  const table = page.text('program-area');
+  const program = page.saved();
+  const glu = muscleSets(program.sessions).glutes || 0;
+  assert.equal(program.sessions.length, 2);
+  assert.equal(glu, 2.5, `snack+maintain table glutes ${glu}: ${table}`);
+  assert(/glutes 2\.5 inside maintenance range 2-6/.test(table), table);
+  assert(/hamstrings 2\.5 inside maintenance range 2-6/.test(table), table);
+});
+
+test('maintain and reduced floor paths add one enabled option from each toggle that is on', () => {
+  const cases = [
+    { goal: 'maintain', sessionLength: 'shorter' },
+    { goal: 'maintain', sessionLength: 'snack' },
+    { availability: 'reduced', sessionLength: 'snack' },
+    { availability: 'reduced', sessionLength: 'shorter' }
+  ];
+  for (const extra of cases) {
+    const off = generateProgram({ ...base, equipment: FULL, ...extra });
+    const on = generateProgram({ ...base, equipment: FULL, ...extra, lowerBackOptions: true, shoulderOptions: true });
+    const offNames = allNames(off);
+    const onNames = allNames(on);
+    assert.equal(on.sessions.length, 2, `${JSON.stringify(extra)} built ${on.sessions.length} sessions`);
+    assert(!offNames.some(n => BACK_OPTION_NAMES.includes(n) || SHOULDER_OPTION_NAMES.includes(n)), offNames.join());
+    assert(onNames.some(n => BACK_OPTION_NAMES.includes(n)), `${JSON.stringify(extra)}: ${onNames.join()}`);
+    assert(onNames.some(n => SHOULDER_OPTION_NAMES.includes(n)), `${JSON.stringify(extra)}: ${onNames.join()}`);
+    assert.notDeepEqual(onNames, offNames);
+  }
+});
+
+test('dumbbell-only maintain puts an owned hamstring hinge on the floor and flags hamstrings at 0', () => {
+  const program = generateProgram({ ...base, goal: 'maintain', equipment: ['dumbbell'], sessionLength: 'shorter' });
+  const generated = allNames(program);
+  const ham = muscleSets(program.sessions).hamstrings || 0;
+  assert.equal(program.sessions.length, 2);
+  assert(!generated.includes('Romanian deadlift'), generated.join());
+  assert(generated.some(n => /nordic curl/i.test(n)), generated.join());
+  assert(ham >= 2, `dumbbell maintain hamstrings ${ham}: ${generated.join()}`);
+  assert(!noteTexts(program).some(t => /^Hamstrings: 0 sets/.test(t)), noteTexts(program).join(' | '));
+
+  const blocked = generateProgram({ ...base, goal: 'maintain', equipment: ['dumbbell'], sessionLength: 'shorter', avoid: ['Nordic curl'] });
+  assert.equal(muscleSets(blocked.sessions).hamstrings || 0, 0);
+  const note = audit(blocked).find(n => n.level === 'flag' && n.text.startsWith('Hamstrings: 0 sets'));
+  assert(note, `missing maintain hamstrings zero-set note: ${noteTexts(blocked).join(' | ')}`);
 });
 
 test('hypertrophy snack why-copy is a short pattern-coverage session, not a 10-20 set target', () => {

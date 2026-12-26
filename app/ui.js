@@ -507,8 +507,9 @@
     const rows = MUSCLES.map(m => {
       const v = Math.round(totals[m] * 10) / 10;
       let status;
-      // Snack volume is intentionally low, so the table lists counts without band flags.
-      if (program.sessionLength === 'snack') status = '';
+      // Blank snack status only for true snack layouts; floor-path snacks keep maintain/reduced flags.
+      const snackLayout = program.sessionLength === 'snack' && program.goal !== 'maintain' && program.availability !== 'reduced';
+      if (snackLayout) status = '';
       else if (v === 0) status = 'not trained';
       else if (v < band[0]) status = isGrowth && v < ENGINE.FLOOR_GROWTH ? 'below the growth floor of ' + ENGINE.FLOOR_GROWTH : 'below ' + bandLabel;
       else if (v > cap) status = 'above the ' + cap + '-set data limit';
