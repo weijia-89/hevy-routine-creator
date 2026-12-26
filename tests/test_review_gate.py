@@ -14,6 +14,8 @@ GATE = REPO / "scripts" / "ci-pr-review-gate.sh"
 SCAN = REPO / "scripts" / "ci_format_scan.py"
 PASS_FIXTURE = REPO / "tests" / "fixtures" / "review-gate-pass.json"
 STALE_FIXTURE = REPO / "tests" / "fixtures" / "review-gate-stale.json"
+REQUEST_CHANGES_FIXTURE = REPO / "tests" / "fixtures" / "review-gate-request-changes.json"
+LATEST_WINS_FIXTURE = REPO / "tests" / "fixtures" / "review-gate-latest-wins.json"
 
 
 class ReviewGateTests(unittest.TestCase):
@@ -46,6 +48,29 @@ class ReviewGateTests(unittest.TestCase):
         proc = self.run_gate(STALE_FIXTURE)
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("stale", proc.stdout)
+
+    def test_request_changes_verdict_fails(self):
+        proc = self.run_gate(REQUEST_CHANGES_FIXTURE)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("APPROVE", proc.stdout)
+
+    def test_latest_current_head_review_wins(self):
+        proc = self.run_gate(LATEST_WINS_FIXTURE)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("REQUEST_CHANGES", proc.stdout)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            later_approve = Path(tmp) / "later-approve.json"
+            later_approve.write_text(
+                "["
+                '{"updated_at":"2026-12-26T22:52:38Z","body":"<!-- trainer-codereview-hevy-routine-creator-weijia-89-review-gate-6479 -->\\nhead=abcdef0 verdict=REQUEST_CHANGES\\nOlder request."},'
+                '{"updated_at":"2026-12-26T22:54:58Z","body":"<!-- trainer-codereview-hevy-routine-creator-weijia-89-review-gate-6479 -->\\nhead=abcdef0 verdict=APPROVE\\nLatest approve."}'
+                "]\n",
+                encoding="utf-8",
+            )
+            proc = self.run_gate(later_approve)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("verdict=APPROVE", proc.stdout)
 
     def test_format_scan_flags_trailing_whitespace_and_missing_newline(self):
         with tempfile.TemporaryDirectory() as tmp:

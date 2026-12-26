@@ -152,7 +152,7 @@ python3 create_routine.py list-workouts
 
 Creating a Hevy routine still needs `python3 create_routine.py create --apply`, or the MCP `create_routine` tool with `apply` true. `HEVY_API_KEY` stays in the environment.
 
-Pull requests run a format scan and a review gate. The gate passes when a current-head comment has `head=` and `verdict=`. It does not require the toebeans Trainer notes labels. Creating or editing a pull request comment re-runs the review-gate job. That rerun workflow starts after it is on `main`.
+Pull requests run a format scan and a review gate. The gate passes when the latest current-head comment has `head=` and `verdict=APPROVE`. It does not require the toebeans Trainer notes labels. Creating or editing a pull request comment re-runs the review-gate job. That rerun workflow starts after it is on `main`.
 
 ```bash
 bash scripts/ci-format-scan.sh origin/main

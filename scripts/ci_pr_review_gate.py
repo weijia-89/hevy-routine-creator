@@ -34,15 +34,19 @@ def main() -> int:
     if not candidates:
         print(f"FAIL  PR #{pr}: no review marker for branch {branch_slug}")
         print(f"      Required: <!-- trainer-codereview-{repo}-{branch_slug} -->")
-        print("      A short Trainer review with head= and verdict= is enough.")
+        print("      A short Trainer review with head= and verdict=APPROVE is enough.")
         return 1
 
     best = None
-    for comment in candidates:
+    best_key = None
+    for index, comment in enumerate(candidates):
         match = meta_head.search(comment.get("body") or "")
-        if match and match.group(1).lower().startswith(head_short):
+        if not (match and match.group(1).lower().startswith(head_short)):
+            continue
+        key = (comment.get("updated_at") or comment.get("created_at") or "", index)
+        if best is None or key >= best_key:
             best = comment
-            break
+            best_key = key
 
     if best is None:
         found = []
@@ -57,8 +61,12 @@ def main() -> int:
     if not verdict_match:
         print(f"FAIL  PR #{pr}: review comment missing verdict=")
         return 1
+    verdict = verdict_match.group(1)
+    if verdict != "APPROVE":
+        print(f"FAIL  PR #{pr}: latest current-head review verdict is {verdict}; only APPROVE passes")
+        return 1
 
-    print(f"PASS  review gate: PR #{pr} head={head_short} verdict={verdict_match.group(1)}")
+    print(f"PASS  review gate: PR #{pr} head={head_short} verdict={verdict}")
     return 0
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Less-stringent PR review gate. A current-head comment with head= and verdict= passes.
+# Less-stringent PR review gate. The latest current-head comment must have head= and verdict=APPROVE.
 # Does not require Trainer notes labels. Format scan is a separate step.
 #
 # Usage:
