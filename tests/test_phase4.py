@@ -1592,6 +1592,7 @@ class DocsAndBoundaryTests(unittest.TestCase):
         self.assertIn("if: github.event_name != 'pull_request'", text)
         self.assertIn("pages: write", text)
         self.assertIn("create_routine.py self-test", text)
+        self.assertIn("SECURITY.md", (REPO / "README.md").read_text(encoding="utf-8"))
 
 
 class DesignerPassFixTests(unittest.TestCase):
@@ -1865,6 +1866,43 @@ class DesignerPassFixTests(unittest.TestCase):
         with self.assertRaises(Exception) as raised:
             weekly_review.review_week(junk, {"workouts": []}, as_of=AS_OF, tz_name="UTC")
         self.assertIn("name", str(raised.exception).lower())
+
+
+class SecurityPolicyTests(unittest.TestCase):
+    def test_security_policy_covers_reporting_and_key_rules(self):
+        path = REPO / "SECURITY.md"
+        self.assertTrue(path.is_file(), "SECURITY.md is missing")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("Report a vulnerability", text)
+        self.assertIn("HEVY_API_KEY", text)
+        self.assertIn("private", text.lower())
+        self.assertNotIn("HEVY_API_KEY=", text)
+
+    def test_dependabot_watches_github_actions(self):
+        path = REPO / ".github" / "dependabot.yml"
+        self.assertTrue(path.is_file(), ".github/dependabot.yml is missing")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("package-ecosystem: github-actions", text)
+        self.assertIn("directory: /", text)
+
+    def test_workflows_pin_actions_to_commit_shas(self):
+        uses = re.compile(r"^\s*uses:\s+(\S+)", re.M)
+        pinned = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+        for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
+            for match in uses.finditer(path.read_text(encoding="utf-8")):
+                spec = match.group(1)
+                self.assertRegex(
+                    spec,
+                    pinned,
+                    f"{path.name} uses an unpinned action: {spec}",
+                )
+
+    def test_pages_workflow_keeps_write_tokens_off_pull_requests(self):
+        text = (REPO / ".github" / "workflows" / "jekyll-gh-pages.yml").read_text(encoding="utf-8")
+        header = text.split("jobs:", 1)[0]
+        self.assertIn("contents: read", header)
+        self.assertNotIn("pages: write", header)
+        self.assertNotIn("id-token: write", header)
 
 
 if __name__ == "__main__":
