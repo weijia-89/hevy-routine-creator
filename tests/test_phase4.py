@@ -177,6 +177,25 @@ class EngineCliTests(unittest.TestCase):
         self.assert_cli_rejects_generate(self.generate_args(priorityMuscle="neck"), "prioritymuscle")
         self.assert_cli_rejects_generate(self.generate_args(equipment="barbell"), "equipment")
         self.assert_cli_rejects_generate(self.generate_args(avoid="squat"), "avoid")
+        self.assert_cli_rejects_generate(self.generate_args(equipment=["kettlebell"]), "equipment")
+        self.assert_cli_rejects_generate(self.generate_args(equipment=["BARBELL"]), "equipment")
+        self.assert_cli_rejects_generate(self.generate_args(olderFloor="false"), "olderfloor")
+        self.assert_cli_rejects_generate(self.generate_args(failureOptIn="false"), "failureoptin")
+        self.assert_cli_rejects_generate(self.generate_args(lowerBackOptions="false"), "lowerbackoptions")
+        self.assert_cli_rejects_generate(self.generate_args(shoulderOptions="false"), "shoulderoptions")
+
+    def test_generate_program_defaults_omitted_older_floor_on(self):
+        payload = self.run_cli({
+            "tool": "generate_program",
+            "arguments": {
+                "goal": "health",
+                "sessionsPerWeek": 3,
+                "experience": "experienced",
+                "availability": "reduced",
+            },
+        })
+        self.assertTrue(payload.get("ok"), payload)
+        self.assertTrue(payload["result"]["olderFloor"])
 
 
 class WeeklyReviewTests(unittest.TestCase):
@@ -881,6 +900,31 @@ class McpServerTests(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             mcp_server.dispatch_tool("generate_program", self.health_generate_args(sessionLength="tiny"))
         self.assertIn("sessionlength", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(equipment=["kettlebell"]))
+        self.assertIn("equipment", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(olderFloor="false"))
+        self.assertIn("olderfloor", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(equipment=["BARBELL"]))
+        self.assertIn("equipment", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(lowerBackOptions="false"))
+        self.assertIn("lowerbackoptions", str(raised.exception).lower())
+        with self.assertRaises(RuntimeError) as raised:
+            mcp_server.dispatch_tool("generate_program", self.health_generate_args(shoulderOptions="false"))
+        self.assertIn("shoulderoptions", str(raised.exception).lower())
+
+    def test_mcp_generate_program_defaults_omitted_older_floor_on(self):
+        import mcp_server
+
+        result = mcp_server.dispatch_tool(
+            "generate_program",
+            {"goal": "health", "sessionsPerWeek": 3, "experience": "experienced", "availability": "reduced"},
+        )
+        program = json.loads(result["content"][0]["text"])
+        self.assertTrue(program["olderFloor"])
 
     def test_mcp_generate_program_rejects_sessions_per_week_zero(self):
         import mcp_server
