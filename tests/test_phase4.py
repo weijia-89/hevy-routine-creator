@@ -746,6 +746,7 @@ class DocsAndBoundaryTests(unittest.TestCase):
         text = (REPO / ".github" / "workflows" / "jekyll-gh-pages.yml").read_text(encoding="utf-8")
         self.assertIn("python3 -m unittest discover", text)
         self.assertIn("pull_request", text)
+        self.assertIn("if: github.event_name != 'pull_request'", text)
         self.assertIn("pages: write", text)
 
 
