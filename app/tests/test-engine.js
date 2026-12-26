@@ -1488,6 +1488,29 @@ test('adherence storage uses a separate localStorage key', () => {
   assert(uiSrc.includes('hevy-routine-designer:program'));
 });
 
+test('docs: roadmap and ADR keep the engine as the owner of training decisions', () => {
+  const adr = read('..', 'docs', 'adr', '2026-12-25-engine-owns-training-decisions.md');
+  const roadmap = read('..', 'ROADMAP.md');
+  assert(adr.includes('**Status:** Accepted'));
+  assert(adr.includes('The engine owns training decisions') || adr.includes('# The engine owns training decisions'));
+  assert(roadmap.includes('docs/adr/2026-12-25-engine-owns-training-decisions.md'));
+  assert(roadmap.includes('experienced lifter who is getting older'));
+  assert(roadmap.includes('without overexerting'));
+});
+
+test('health and maintenance programs keep failure off and stay deterministic', () => {
+  for (const goal of ['health', 'maintain']) {
+    const settings = { ...base, goal, experience: 'experienced', olderFloor: true };
+    const a = generateProgram(settings);
+    const b = generateProgram(settings);
+    assert.deepEqual(a.sessions, b.sessions);
+    assert.equal(a.failureOptIn, false);
+    for (const session of a.sessions) {
+      for (const ex of session.exercises) assert.notEqual(ex.rir, 0);
+    }
+  }
+});
+
 let pass = 0;
 let fail = 0;
 for (const [name, fn] of tests) {

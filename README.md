@@ -109,6 +109,8 @@ professional before you start an exercise program.
 
 Live designer: https://weijia-89.github.io/hevy-routine-creator/app/
 
+Decision record: `docs/adr/2026-12-25-engine-owns-training-decisions.md`.
+
 The designer in `app/` can reorder sessions and exercises. Import is refused when the file is incomplete. The library includes brief 08–10 resistance options; the engine never assesses injuries. Apply progression uses last-session reps you enter; double progression adds reps, then load. Session marks, a forgiven streak, an if-then plan, and schedule-fit presets stay in the browser. Marks use a separate local record from the program file.
 
 ## License

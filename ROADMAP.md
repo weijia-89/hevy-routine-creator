@@ -10,6 +10,18 @@ lives in code, not in a language model. A deterministic engine owns program
 logic, so tests can audit training decisions and runs stay reproducible.
 A language model owns only the coaching language on top.
 
+Decision record: `docs/adr/2026-12-25-engine-owns-training-decisions.md`.
+That record and this roadmap must stay aligned. If one changes, update the other
+in the same change.
+
+First user: an experienced lifter who is getting older and wants to stay
+healthy without overexerting. Default effort stays short of failure. Volume
+does not rise to chase a growth claim. The user may turn on the higher
+reduced-week floor. The engine never diagnoses age.
+
+Tests lock a training rule or a user-visible result. A test that only restates
+a label does not ship. Generation stays deterministic for the same inputs.
+
 ## How to read the tags
 
 Every load-bearing claim carries an evidence tag and, where it matters, a
