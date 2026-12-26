@@ -406,7 +406,10 @@ function audit(program) {
   }
 
   // -- Weekly volume per muscle (brief 02) --------------------------------
-  if (!reduced) {
+  const snack = program.sessionLength === 'snack';
+  if (snack && !reduced) {
+    notes.push({ level: 'info', text: 'Snack volume is intentionally low.' });
+  } else if (!reduced) {
     for (const m of MUSCLES) {
       const v = totals[m];
       const label = m.charAt(0).toUpperCase() + m.slice(1);
@@ -552,7 +555,8 @@ function audit(program) {
     }
     if (hasValidPair) supersetSessions += 1;
   });
-  if (supersetSessions > SUPERSET_SESSION_CAP) {
+  // Snack is defined as supersets, so the 2-session cap note does not apply.
+  if (supersetSessions > SUPERSET_SESSION_CAP && program.sessionLength !== 'snack') {
     notes.push({ level: 'info', text: `${supersetSessions} sessions use supersets. Supersets raise perceived exertion, so this engine keeps at most ${SUPERSET_SESSION_CAP} superset-heavy sessions per week.` });
   }
 
@@ -674,7 +678,8 @@ function snackSessions(settings, n, lib) {
       if (left && right) {
         used.add(left.id);
         used.add(right.id);
-        const pair = ['A', 'B'][letter++];
+        // Strength keeps heavy compounds on straight sets (brief 01).
+        const pair = settings.goal === 'strength' ? null : ['A', 'B'][letter++];
         exercises.push(makeExercise(left, settings.goal, { sets: 2, pair }));
         exercises.push(makeExercise(right, settings.goal, { sets: 2, pair }));
       } else if (left || right) {

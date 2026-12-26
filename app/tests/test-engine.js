@@ -1621,6 +1621,49 @@ test('snack sessions include a core movement and audit does not say the session 
   assert(!noteTexts(snack).some(t => /has no .*core/.test(t)), noteTexts(snack).join('\n'));
 });
 
+test('default 3-session hypertrophy and health snack omit growth-band flags', () => {
+  for (const goal of ['hypertrophy', 'health']) {
+    const snack = generateProgram({ ...base, goal, equipment: FULL, sessionLength: 'snack' });
+    const texts = noteTexts(snack);
+    assert(!texts.some(t => /below the productive band|below the evidence-based floor|0 sets per week/.test(t)), `${goal}: ${texts.join(' | ')}`);
+    assert(texts.some(t => /snack volume is intentionally low/i.test(t)), `${goal}: ${texts.join(' | ')}`);
+  }
+});
+
+test('default 3-session strength snack omits heavy-compound pair flags and still covers patterns', () => {
+  const snack = generateProgram({ ...base, goal: 'strength', equipment: FULL, sessionLength: 'snack' });
+  const texts = noteTexts(snack);
+  assert(!texts.some(t => /pairs two heavy compound lifts/.test(t)), texts.join(' | '));
+  for (const session of snack.sessions) {
+    assert.deepEqual(missingFrom(session), [], `${session.name}: ${names(session).join()}`);
+    const groups = ENGINE.pairGroups(session);
+    for (const id in groups) {
+      const pair = groups[id].map(i => session.exercises[i]);
+      assert(!(pair.length === 2 && pair.every(e => e.compound)), `${session.name} ${id} pairs compounds`);
+    }
+  }
+});
+
+test('snack programs do not emit the 2-session superset-cap note', () => {
+  for (const goal of ['hypertrophy', 'strength', 'health', 'maintain']) {
+    const snack = generateProgram({ ...base, goal, equipment: FULL, sessionLength: 'snack' });
+    const texts = noteTexts(snack);
+    assert(!texts.some(t => /sessions use supersets/.test(t)), `${goal}: ${texts.join(' | ')}`);
+  }
+});
+
+test('generated pair notes keep names and the minute estimate without trial copy', () => {
+  const page = openPage();
+  page.control('input[name="sessionLength"][value="shorter"]').checked = false;
+  page.control('input[name="sessionLength"][value="snack"]').checked = true;
+  page.generate();
+  const text = page.text('program-area');
+  assert(/Superset A \(push \+ pull\)/.test(text), text);
+  assert(/min shorter than straight sets/.test(text), text);
+  assert(!/36%|matched-volume trials/i.test(text), text);
+  assert(!/36%|matched-volume trials/i.test(uiSrc), uiSrc.match(/36%|matched-volume trials/i));
+});
+
 test('add-exercise list omits Romanian deadlift', () => {
   const page = openPage();
   page.generate();

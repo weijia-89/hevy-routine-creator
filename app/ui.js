@@ -439,7 +439,7 @@
       const paired = (a.sets + b.sets) * 40 + Math.max(a.sets, b.sets) * 45;
       const saved = Math.max(0, Math.round((straight - paired) / 60));
       lines.push(h('p', { class: 'pair-note muted' },
-        `Superset ${id} (${a.pattern} + ${b.pattern}): the opposing muscle rests while the other works. Matched-volume trials show about 36% less session time with higher perceived exertion; this pair is roughly ${saved} min shorter than straight sets.`));
+        `Superset ${id} (${a.pattern} + ${b.pattern}): the opposing muscle rests while the other works. This pair is roughly ${saved} min shorter than straight sets.`));
     }
     return lines.length ? h('div', { class: 'pair-lines' }, lines) : null;
   }
